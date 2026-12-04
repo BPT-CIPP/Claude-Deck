@@ -197,6 +197,39 @@ test('Update Claude Code tries again when npm was too slow, says so if it stays 
   assert.match(logged(), /Claude Deck \d+\.\d+\.\d+ starting/);
 });
 
+test('Update Claude Code runs once when asked twice at the same time, and says how far it is', async () => {
+  const fs = require('fs');
+  const http = require('http');
+  const { port } = JSON.parse(fs.readFileSync(path.join(box.dataDir, 'runtime.json'), 'utf8'));
+  const token = JSON.parse(fs.readFileSync(path.join(box.dataDir, 'secret.json'), 'utf8')).token;
+  const update = () => fetch(`http://127.0.0.1:${port}/api/claude/update`, { method: 'POST', headers: { 'x-deck-token': token } }).then((r) => r.json());
+  const runs = () => (fs.readFileSync(path.join(box.dataDir, 'logs', 'claude-deck.log'), 'utf8').match(/claude update \(.*\), attempt \d/g) || []).length;
+  // The page's event stream, for the progress events.
+  let stream = '';
+  const events = await new Promise((resolve, reject) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/events?t=${token}`, (res) => {
+      res.setEncoding('utf8');
+      res.on('data', (d) => { stream += d; });
+      resolve(req);
+    });
+    req.on('error', reject);
+  });
+  try {
+    fs.writeFileSync(path.join(box.claudeDir, 'fake-update.json'), JSON.stringify({ npmSlowRuns: 1 }));
+    const before = runs();
+    const [a, b] = await Promise.all([update(), update()]);
+    assert.deepStrictEqual([a.ok, b.ok], [true, true]);
+    assert.deepStrictEqual(b, a, 'the second request got the first one\'s answer');
+    assert.strictEqual(runs() - before, 2, 'one update: a slow try, then the one that worked');
+    for (let i = 0; i < 50 && !/"running":false/.test(stream); i++) await new Promise((r) => setTimeout(r, 100));
+    const progress = stream.split('\n\n').filter((m) => m.startsWith('event: claude-update\n')).map((m) => JSON.parse(m.split('\ndata: ')[1]));
+    assert.deepStrictEqual(progress, [{ running: true, attempt: 1, of: 3 }, { running: true, attempt: 2, of: 3 }, { running: false }]);
+    assert.strictEqual((await update()).ok, true, 'and another can run afterwards');
+  } finally {
+    events.destroy();
+  }
+});
+
 test('a chat forks into a new one (named, with a first message), and only the listed queries are run', async () => {
   const fs = require('fs');
   const { port } = JSON.parse(fs.readFileSync(path.join(box.dataDir, 'runtime.json'), 'utf8'));

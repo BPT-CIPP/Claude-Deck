@@ -103,6 +103,12 @@ Read from Claude Code 2.1.308's own code (the JavaScript bundled in `claude.exe`
   as the reason. `updateFailure` matches both; the compat suite reads `claude.exe` for the message so
   a future rewording shows up in the nightly run. `npm view` took 3.0 s and 2.8 s on the same PC that
   day.
+- ✅ **A second `claude update` can't start while one is installing** (2.1.332 updating to 2.1.336,
+  npm install, from Claude Deck's log, 2026-12-04): the first run failed on the npm lookup after
+  about 5 s, the retry took 34 s to install, and a second request 22 s into it failed at once with
+  Node's `spawn UNKNOWN`, as `claude.exe` was being replaced. ⚠️ That the replacement is why is
+  inferred from the timing. `src/server.js` runs one update at a time; a request made meanwhile
+  gets that run's result.
 - ✅ npm's `https://registry.npmjs.org/-/package/@anthropic-ai/claude-code/dist-tags` lists the
   release channels: `{ latest, stable, next }`. `autoUpdatesChannel` in settings picks `latest`
   (the default) or `stable`. Claude Deck reads this to say a newer version is out; Claude Code

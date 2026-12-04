@@ -6138,16 +6138,29 @@
   }
 
   // Claude Code's own `claude update`. Open chats keep the version they started with until resumed.
-  // btn: the Preferences button, if that's where it was asked from.
-  async function updateClaude(btn) {
-    if (btn) {
-      btn.disabled = true;
-      btn.textContent = 'Checking…';
-    } else {
-      toast('Updating Claude Code…');
-    }
+  // It takes from a few seconds to a minute (npm's lookup may be tried three times, then the
+  // install), so a toast counts the seconds until it's over and the Preferences button says
+  // Updating…; asking again meanwhile changes nothing, as the server runs one update at a time.
+  let claudeUpdateToast = null;
+  function claudeUpdateText(p) {
+    return p && p.attempt > 1
+      ? `Updating Claude Code: npm was slow to answer, trying again (try ${p.attempt} of ${p.of})…`
+      : 'Updating Claude Code: checking for a newer version and installing it. This can take a minute…';
+  }
+  // 'claude-update' from the server: how far the update is, in whichever window started it.
+  function onClaudeUpdate(p) {
+    S.claudeUpdating = Boolean(p.running);
+    if (p.running && claudeUpdateToast) claudeUpdateToast.set(claudeUpdateText(p));
+    if (S.view === 'prefs') renderPrefs();
+  }
+  async function updateClaude() {
+    if (claudeUpdateToast) return;
+    claudeUpdateToast = Deck.progressToast(claudeUpdateText());
+    S.claudeUpdating = true;
+    if (S.view === 'prefs') renderPrefs();
     try {
       const res = await run("Couldn't update Claude Code", () => api('POST', '/api/claude/update'));
+      claudeUpdateToast.close();
       if (!res) return;
       S.boot.claude = res.claude;
       const changed = res.claude.version !== res.before;
@@ -6161,9 +6174,11 @@
       else if (res.claude.updateAvailable) toast(`Claude Code says ${versionNumber(res.claude.version)} is the newest for this PC for now. Anthropic releases new versions gradually, so ${res.claude.latest.version} should arrive soon.`);
       else toast(`Claude Code is up to date (${versionNumber(res.claude.version) || 'unknown version'})`);
       if (changed) S.boot.models = await api('GET', '/api/models');
-      if (S.view === 'prefs') renderPrefs();
     } finally {
-      if (btn && btn.isConnected) { btn.disabled = false; btn.textContent = 'Update Claude Code now'; }
+      claudeUpdateToast.close();
+      claudeUpdateToast = null;
+      S.claudeUpdating = false;
+      if (S.view === 'prefs') renderPrefs();
     }
   }
 
@@ -6240,7 +6255,7 @@
         detected),
       claude.path ? prefRow('Updates', claudeUpdateHint(claude),
         h('div', { class: 'row' },
-          h('button', { class: 'ghost', title: "Runs Claude Code's own claude update", onclick: (e) => updateClaude(e.currentTarget) }, 'Update Claude Code now'))) : null));
+          h('button', { class: 'ghost', title: "Runs Claude Code's own claude update", disabled: Boolean(S.claudeUpdating), onclick: () => updateClaude() }, S.claudeUpdating ? 'Updating…' : 'Update Claude Code now'))) : null));
 
     const nameInput = h('input', { type: 'text', value: p.windowName });
     const profileInput = h('input', { type: 'text', value: p.wtProfile, placeholder: 'Your default profile' });
@@ -6495,6 +6510,7 @@
       if (S.view === 'prefs') renderPrefs();
       offerClaudeUpdate();
     });
+    es.addEventListener('claude-update', (e) => onClaudeUpdate(JSON.parse(e.data)));
     es.addEventListener('open', () => {
       setConn(true);
       // After a reconnect, reload the open chat in case events were missed. If the server that

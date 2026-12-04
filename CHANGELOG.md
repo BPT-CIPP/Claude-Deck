@@ -6,6 +6,19 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [1.23.2] - 2026-12-04
+
+### Fixed
+- **Update Claude Code shows that it's working.** An update takes from a few seconds to a minute,
+  and the only sign of it was a note that left after four seconds. A note now stays up for as long
+  as the update runs, counting the seconds, and says when npm was slow and Claude Deck is trying
+  again (try 2 of 3). **Update Claude Code now** in Claude Deck Preferences reads *Updating…*
+  meanwhile, in every open window.
+- **Asking for the update twice runs it once.** A second click while an update was running started
+  a second `claude update`, which failed (*spawn UNKNOWN*) because the first was replacing Claude
+  Code's program at that moment, and showed an error although the update went through. A request
+  made during an update now waits for that update and gets its result.
+
 ## [1.23.1] - 2026-11-20
 
 ### Fixed
@@ -724,6 +737,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[1.23.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.1...v1.23.2
 [1.23.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.0...v1.23.1
 [1.23.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.22.0...v1.23.0
 [1.22.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.21.0...v1.22.0
