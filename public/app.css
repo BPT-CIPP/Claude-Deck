@@ -1564,6 +1564,8 @@ dialog.palette { width: min(660px, calc(100vw - 32px)); padding: 0; margin-top: 
 .toast-error { background: var(--danger); border-color: var(--danger); color: #fff; }
 .toast-waiting { background: var(--plate); border-color: var(--waiting); }
 .toast.leaving { opacity: 0; transform: translateY(6px); }
+/* A progress toast's seconds (lib.js progressToast): fixed width, so the text beside it stays put. */
+.toast-time { flex: none; min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.75; }
 
 /* ---- motion ---------------------------------------------------------------------------------- */
 @keyframes pop-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }

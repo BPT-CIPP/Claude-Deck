@@ -190,6 +190,23 @@
     setTimeout(() => el.remove(), life + 400);
   };
 
+  // A toast for something that takes a while: it stays up, counting the seconds, until close().
+  // set(message) changes what it says. The count is what shows it's still going.
+  Deck.progressToast = function progressToast(message) {
+    const host = document.getElementById('toasts');
+    const started = Date.now();
+    const text = Deck.h('span', null, message);
+    // Hidden from screen readers, which would otherwise read the toast out again every second.
+    const time = Deck.h('span', { class: 'toast-time', 'aria-hidden': 'true' }, '0 s');
+    const el = Deck.h('div', { class: 'toast toast-info toast-progress', role: 'status' }, text, time);
+    host.appendChild(el);
+    const timer = setInterval(() => { time.textContent = `${Math.round((Date.now() - started) / 1000)} s`; }, 1000);
+    return {
+      set(next) { text.textContent = next; },
+      close() { clearInterval(timer); el.remove(); },
+    };
+  };
+
   // Claude's Markdown as the terminal shows it (public/markdown.js reads it): headings, lists,
   // quotes, tables, rules and code, with inline code, bold, italics and links. Builds nodes, never
   // HTML. Headings are bolder, not larger (DESIGN.md's two sizes).

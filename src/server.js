@@ -351,6 +351,8 @@ async function main() {
   }
 
   let updating = false;
+  // The `claude update` in progress, if any (its route): a promise of the route's answer.
+  let claudeUpdate = null;
   let shuttingDown = false;
   async function shutdown(exitCode = EXIT_STOPPED) {
     if (shuttingDown) return;
@@ -929,24 +931,38 @@ async function main() {
     // reason }: locked when Windows wouldn't let an npm install replace claude.exe, because
     // sessions are using it; npmLookup when npm didn't name the newest version in time, even after
     // trying again; reason, what failed (src/claude-locate.js updateFailure).
-    'POST /api/claude/update': async () => {
-      const before = (claudeInfo || (await detectClaude())).version;
-      const claude = requireClaude(prefsStore.load());
-      // Claude Code gives npm 5 seconds to name the newest version. npm's first run in a while can
-      // take far longer (21 s measured on a managed PC, then 2 s), so a lookup that ran out of time
-      // is tried again (docs/CLAUDE-CODE-INTERNALS.md, "Updating").
-      let res;
-      for (let attempt = 1; attempt <= UPDATE_ATTEMPTS; attempt++) {
-        res = await runUpdate(claude.path);
-        console.log(`claude update (${claude.path}), attempt ${attempt}: ${res.ok ? 'finished' : 'failed'}\n${res.output}`);
-        if (res.ok || !updateFailure(res.output).npmLookup) break;
-      }
-      const failure = res.ok ? null : updateFailure(res.output);
-      const info = await detectClaude();
-      if (info.version !== before) await refreshModels({ force: true });
-      broadcast('claude', info);
-      const locked = !res.ok && /\bEBUSY\b|resource busy or locked|executable is locked|\bEPERM\b/i.test(res.output);
-      return { ok: res.ok, output: res.output, before, claude: info, locked, npmLookup: Boolean(failure && failure.npmLookup), reason: failure ? failure.reason : null };
+    //
+    // One update at a time: a request made while one runs gets that run's result. A second
+    // `claude update` started while the first is replacing claude.exe fails ("spawn UNKNOWN",
+    // seen 2026-12-04, when a second click came 20 seconds into a run that then succeeded).
+    // Every window hears how far it is ('claude-update': { running, attempt, of }), as a run with
+    // a slow npm lookup takes half a minute or more.
+    'POST /api/claude/update': () => {
+      if (claudeUpdate) return claudeUpdate;
+      claudeUpdate = (async () => {
+        const before = (claudeInfo || (await detectClaude())).version;
+        const claude = requireClaude(prefsStore.load());
+        // Claude Code gives npm 5 seconds to name the newest version. npm's first run in a while can
+        // take far longer (21 s measured on a managed PC, then 2 s), so a lookup that ran out of time
+        // is tried again (docs/CLAUDE-CODE-INTERNALS.md, "Updating").
+        let res;
+        for (let attempt = 1; attempt <= UPDATE_ATTEMPTS; attempt++) {
+          broadcast('claude-update', { running: true, attempt, of: UPDATE_ATTEMPTS });
+          res = await runUpdate(claude.path);
+          console.log(`claude update (${claude.path}), attempt ${attempt}: ${res.ok ? 'finished' : 'failed'}\n${res.output}`);
+          if (res.ok || !updateFailure(res.output).npmLookup) break;
+        }
+        const failure = res.ok ? null : updateFailure(res.output);
+        const info = await detectClaude();
+        if (info.version !== before) await refreshModels({ force: true });
+        broadcast('claude', info);
+        const locked = !res.ok && /\bEBUSY\b|resource busy or locked|executable is locked|\bEPERM\b/i.test(res.output);
+        return { ok: res.ok, output: res.output, before, claude: info, locked, npmLookup: Boolean(failure && failure.npmLookup), reason: failure ? failure.reason : null };
+      })().finally(() => {
+        claudeUpdate = null;
+        broadcast('claude-update', { running: false });
+      });
+      return claudeUpdate;
     },
     'GET /api/app': async () => {
       const installed = appInstall.findInstalledApp(port);

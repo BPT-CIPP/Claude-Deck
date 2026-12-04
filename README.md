@@ -141,8 +141,10 @@ Terminal tab or a terminal of your own), never from native chats. With an npm in
 can't update while any session is running it. So Claude Deck checks for a newer version itself, at
 start and every 6 hours, and when there is one says **Claude Code X is out** with **Update now**.
 That runs Claude Code's own `claude update`, which Claude Code may hold back for a while: Anthropic
-releases each version gradually. If sessions are using Claude Code, the update can't replace it;
-end them (or **Restart server**), then update again.
+releases each version gradually. An update takes from a few seconds to a minute; a note counts the
+seconds until it's over, and says when it's trying again because npm was slow to answer. If
+sessions are using Claude Code, the update can't replace it; end them (or **Restart server**), then
+update again.
 
 **Claude Deck Preferences → Claude Code** shows the version, whether it updates itself (it doesn't
 if `DISABLE_AUTOUPDATER` or `DISABLE_UPDATES` is set, and then Claude Deck doesn't check either),
