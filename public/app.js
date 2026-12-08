@@ -121,6 +121,9 @@
     return out;
   }
 
+  // The icon on desktop notifications: the page's own (the mascot). Without one the browser picks,
+  // and for an installed app that's the icon it saved at install, which can be an older one.
+  const NOTIFY_ICON = 'icons/icon-192.png';
   const isChat = (it) => it && it.kind === 'chat';
   const isTerminal = (it) => it && it.kind === 'terminal';
   const isEmbedded = (it) => it && it.kind === 'embedded'; // a terminal in the window
@@ -4017,7 +4020,7 @@
     if (!wanted) return;
     if (S.prefs.notifySound && !showing) chime(n.kind);
     if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-      const note = new Notification(text, { body: isChat(it) ? 'Click to open the chat.' : 'Click to open its terminal.', tag: `${n.id}:${n.kind}`, silent: true });
+      const note = new Notification(text, { body: isChat(it) ? 'Click to open the chat.' : 'Click to open its terminal.', tag: `${n.id}:${n.kind}`, silent: true, icon: NOTIFY_ICON });
       note.onclick = () => { window.focus(); openSession(it); note.close(); };
     }
   }
@@ -6302,7 +6305,7 @@
       prefRow('Desktop notifications', perm === 'granted' ? 'Allowed' : perm === 'denied' ? 'Blocked in the browser. Allow them in the site settings for this window.' : perm === 'unsupported' ? 'Not supported here' : 'Not turned on yet',
         h('div', { class: 'row' },
           perm === 'default' ? h('button', { class: 'ghost', onclick: async () => { await Notification.requestPermission(); renderPrefs(); updateNotifBanner(); } }, 'Turn on') : null,
-          h('button', { class: 'ghost', onclick: () => { if (perm === 'granted') new Notification('Claude Deck notifications work', { body: 'You will see these when a session needs you.' }); if (S.prefs.notifySound) chime('waiting'); toast(perm === 'granted' ? 'Test notification sent' : 'Desktop notifications are not allowed yet', perm === 'granted' ? 'info' : 'error'); } }, 'Send a test')))));
+          h('button', { class: 'ghost', onclick: () => { if (perm === 'granted') new Notification('Claude Deck notifications work', { body: 'You will see these when a session needs you.', icon: NOTIFY_ICON }); if (S.prefs.notifySound) chime('waiting'); toast(perm === 'granted' ? 'Test notification sent' : 'Desktop notifications are not allowed yet', perm === 'granted' ? 'info' : 'error'); } }, 'Send a test')))));
 
     root.appendChild(h('section', { class: 'pref-section' },
       h('h2', null, 'Appearance'),
@@ -6320,8 +6323,23 @@
       h('p', null, 'Claude Deck only starts sessions that use your Claude plan. It checks for anything that would make Claude Code bill an Anthropic API account or a cloud provider instead, and refuses to start sessions if it finds one.'),
       billingRow(p)));
 
+    // Ended sessions leave the Sessions list after a number of days (src/live.js clearEnded).
+    const daysInput = h('input', { type: 'number', min: '1', max: '365', step: '1', 'aria-label': 'Days an ended session stays in the list', style: { flex: 'none', width: '5.5em' }, disabled: !p.clearEnded, value: String(p.clearEndedDays),
+      onchange: () => {
+        const days = Number(daysInput.value);
+        if (!Number.isInteger(days) || days < 1 || days > 365) {
+          toast('Enter a whole number of days, from 1 to 365', 'error');
+          daysInput.value = String(S.prefs.clearEndedDays);
+          return;
+        }
+        savePrefs({ clearEndedDays: days });
+      } });
+    const clearEndedToggle = h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: p.clearEnded, onchange: async (e) => { await savePrefs({ clearEnded: e.target.checked }); daysInput.disabled = !S.prefs.clearEnded; } }), 'Clear ended sessions from the Sessions list on their own');
+
     root.appendChild(h('section', { class: 'pref-section' },
       h('h2', null, 'Dashboard'),
+      prefRow('Ended sessions', 'Their conversations stay in History. An ended Windows Terminal tab is closed', clearEndedToggle,
+        h('div', { class: 'row' }, h('span', null, 'Once ended for'), daysInput, h('span', null, 'days'))),
       prefRow('Other terminals', null, toggle('showExternal', 'Show Claude sessions started outside Claude Deck')),
       prefRow('Background server', 'Chats run inside the server; terminal sessions keep running either way', toggle('stopWhenClosed', 'Stop the local server 90 seconds after this window closes, unless a chat is still running'),
         h('div', { class: 'row' },

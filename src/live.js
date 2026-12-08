@@ -17,6 +17,7 @@ const { removeTabFiles } = require('./launcher');
 const { readJson, isPidAlive } = require('./util');
 
 const START_TIMEOUT_MS = 45000;
+const DAY_MS = 24 * 3600 * 1000;
 
 function readSessionRecords() {
   const out = new Map();
@@ -58,6 +59,15 @@ class Live extends EventEmitter {
     return state === 'exited' && meta && meta.updatedAt ? meta.updatedAt : since;
   }
 
+  // When an ended session ended, which clearing old ended sessions counts from (prefs.clearEnded,
+  // src/server.js); null while it runs. `noted` is the time its process was seen to end. A session
+  // with none (it ended under a Claude Deck that didn't note it) counts from when its conversation
+  // was last active, or with no conversation from when it started.
+  static endedAt(state, noted, meta, startedAt) {
+    if (state !== 'exited' && state !== 'failed') return null;
+    return noted || (meta && meta.updatedAt) || startedAt || null;
+  }
+
   constructor({ registry, history, chats, terminals }) {
     super();
     this.registry = registry;
@@ -91,6 +101,41 @@ class Live extends EventEmitter {
   release(pid) {
     this.ignored.delete(pid);
     this.poke(0);
+  }
+
+  // Takes sessions off the list once they've been ended for as long as Preferences says
+  // (clearEnded, clearEndedDays), each as Clear all in the Sessions view removes it: a chat or a
+  // terminal in the window leaves the list, a failed launch is forgotten, and an ended Windows
+  // Terminal tab is closed. The conversations stay in History. It works from the list as last
+  // worked out, so each session is looked at again as it's removed: one resumed a moment ago is
+  // running, and stays. Returns how many were removed.
+  clearEnded(launcher, now = Date.now()) {
+    const prefs = prefsStore.load();
+    if (!prefs.clearEnded) return 0;
+    const cutoff = now - prefs.clearEndedDays * DAY_MS;
+    const due = this.state.sessions.filter((s) => s.endedAt && s.endedAt <= cutoff);
+    if (!due.length) return 0;
+    const ended = (manager) => new Set(manager ? manager.list().filter((x) => x.state === 'exited' || x.state === 'failed').map((x) => x.id) : []);
+    const chats = ended(this.chats);
+    const terminals = ended(this.terminals);
+    let cleared = 0;
+    for (const s of due) {
+      if (s.kind === 'chat') {
+        if (!chats.has(s.id)) continue;
+        this.chats.end(s.id);
+      } else if (s.kind === 'embedded') {
+        if (!terminals.has(s.id)) continue;
+        this.terminals.end(s.id, { remove: true });
+      } else {
+        const tab = readJson(path.join(paths.tabsDir(), `${s.id}.json`), null);
+        if (s.state === 'failed' && !tab) launcher.dismiss(s.id);
+        else if (s.state === 'exited' && tab && tab.state === 'exited') launcher.close(s.id);
+        else continue;
+      }
+      cleared++;
+    }
+    if (cleared) this.poke(0);
+    return cleared;
   }
 
   start() {
@@ -186,6 +231,8 @@ class Live extends EventEmitter {
         status,
         waitingFor: rec && rec.status === 'waiting' ? rec.waitingFor || 'input needed' : null,
         statusSince: Live.endedSince(state, meta, rec ? rec.statusUpdatedAt || rec.updatedAt || null : tab ? tab.updatedAt : entry.launchedAt),
+        // The tab's host stamps its status file when Claude exits.
+        endedAt: Live.endedAt(state, state === 'exited' && tab ? tab.updatedAt : null, meta, entry.launchedAt),
         sessionId,
         claudePid: tab ? tab.claudePid : null,
         exitCode: tab ? tab.exitCode : null,
@@ -217,6 +264,7 @@ class Live extends EventEmitter {
           status,
           waitingFor: rec && rec.status === 'waiting' ? rec.waitingFor || 'input needed' : null,
           statusSince: Live.endedSince(t.state, meta, rec ? rec.statusUpdatedAt || rec.updatedAt || t.statusSince : t.statusSince),
+          endedAt: Live.endedAt(t.state, t.endedAt, meta, t.launchedAt),
           sessionId,
           claudePid: rec ? rec.pid : t.claudePid,
           transcriptStamp: sessionId ? this.history.stamp(sessionId) : null,
@@ -242,6 +290,7 @@ class Live extends EventEmitter {
           costUSD: c.chatCost ?? d.costUSD,
           userTurns: d.userTurns,
           statusSince: Live.endedSince(c.state, meta, c.statusSince),
+          endedAt: Live.endedAt(c.state, c.endedAt, meta, c.launchedAt),
           transcriptStamp: c.sessionId ? this.history.stamp(c.sessionId) : null,
         };
         sessions.push(view);

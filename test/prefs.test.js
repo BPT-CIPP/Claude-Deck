@@ -57,6 +57,19 @@ test('pinned folders are paths and presets have a name and options; anything els
   assert.strictEqual(prefs.load().presets.length, 1);
 });
 
+test('clearing ended sessions is on, after 14 days, and the days are a whole number from 1 to 365', () => {
+  assert.deepStrictEqual([prefs.load().clearEnded, prefs.load().clearEndedDays], [true, 14]);
+  assert.strictEqual(prefs.save({ clearEndedDays: 30 }).clearEndedDays, 30);
+  for (const bad of [0, 366, 1.5, -3]) assert.throws(() => prefs.save({ clearEndedDays: bad }), /whole number from 1 to 365/);
+  assert.throws(() => prefs.save({ clearEndedDays: '7' }), /wrong type/);
+  assert.strictEqual(prefs.save({ clearEnded: false }).clearEnded, false);
+  // A stored number out of range (a hand-edited file) reads as the default.
+  const file = path.join(box.dataDir, 'prefs.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), clearEndedDays: 0 }));
+  assert.strictEqual(prefs.load().clearEndedDays, 14);
+  prefs.save({ clearEnded: true, clearEndedDays: 14 });
+});
+
 test('theme preference accepts known themes only', () => {
   assert.strictEqual(prefs.save({ theme: 'nord' }).theme, 'nord');
   assert.throws(() => prefs.save({ theme: 'neon' }), /must be one of/);
