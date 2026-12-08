@@ -104,6 +104,9 @@ class TerminalManager extends EventEmitter {
       controlServer: null,
       queued: [], // control lines sent before the host connected
       state: fields.state || 'starting',
+      // When its process last ended, while it's ended: what clearing old ended sessions counts
+      // from (prefs.clearEnded). Kept across restarts; null while it runs.
+      endedAt: fields.endedAt || null,
       exitCode: null,
       launchedAt: fields.launchedAt || Date.now(),
       statusSince: Date.now(),
@@ -171,7 +174,7 @@ class TerminalManager extends EventEmitter {
     delete env.CLAUDE_CODE_CHILD_SESSION;
     const host = spawn(POWERSHELL, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', HOST_SCRIPT, '-Spec', specFile(term.id)],
       { cwd: term.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    Object.assign(term, { host, hostPid: host.pid || null, controlServer: server, control: null, queued: [], state: 'running', statusSince: Date.now(), ending: false, stderr: '', command: displayCommand(args) });
+    Object.assign(term, { host, hostPid: host.pid || null, controlServer: server, control: null, queued: [], state: 'running', endedAt: null, statusSince: Date.now(), ending: false, stderr: '', command: displayCommand(args) });
     host.stdin.on('error', () => {}); // EPIPE when the host exits first
     host.stdout.on('data', (chunk) => this._output(term, chunk));
     host.stderr.setEncoding('utf8');
@@ -241,6 +244,7 @@ class TerminalManager extends EventEmitter {
     term.exitCode = code;
     term.claudePid = null;
     term.statusSince = Date.now();
+    term.endedAt = term.statusSince;
     if (!started) {
       // PowerShell's first line says what went wrong; the rest is where.
       const said = decodeClixml(term.stderr).trim().split(/\r?\n/)[0];
@@ -304,7 +308,7 @@ class TerminalManager extends EventEmitter {
 
   _saveNow() {
     clearTimeout(this.saveTimer);
-    const rows = [...this.terms.values()].map((t) => ({ id: t.id, name: t.name, color: t.color, cwd: t.cwd, options: t.options, sessionId: t.sessionId, launchedAt: t.launchedAt, command: t.command }));
+    const rows = [...this.terms.values()].map((t) => ({ id: t.id, name: t.name, color: t.color, cwd: t.cwd, options: t.options, sessionId: t.sessionId, launchedAt: t.launchedAt, command: t.command, endedAt: t.endedAt }));
     try { writeJsonAtomic(this.file, rows); } catch { /* retried on the next change */ }
   }
 
@@ -376,6 +380,7 @@ class TerminalManager extends EventEmitter {
       exitCode: term.exitCode,
       launchedAt: term.launchedAt,
       statusSince: term.statusSince,
+      endedAt: term.endedAt,
       sessionId: term.sessionId,
       claudePid: term.claudePid,
       command: term.command,

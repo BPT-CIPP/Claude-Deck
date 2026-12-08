@@ -285,6 +285,26 @@ test('a session renamed in Sessions is listed under that name in History, and se
   // The name outlasts the session.
   await call('POST', `/api/chats/${chat.id}/end`, {});
   assert.strictEqual(await titleNow(), 'Renamed in Sessions');
+  // Resumed from History, the session has the name History listed it under; a fork's says which it is.
+  const resumed = (await call('POST', '/api/history/resume', { sessionId: chat.sessionId })).body;
+  assert.strictEqual(resumed.name, 'Renamed in Sessions');
+  const forked = (await call('POST', '/api/history/resume', { sessionId: chat.sessionId, fork: true })).body;
+  assert.strictEqual(forked.name, 'Renamed in Sessions (fork)');
+  assert.strictEqual((await call('POST', '/api/history/resume', { sessionId: chat.sessionId, fork: true, name: 'Asked for' })).body.name, 'Asked for');
+  // Ended but still listed: the time it ended is noted, which clearing old ended sessions counts from.
+  const listed = async () => (await call('GET', '/api/state')).body.sessions.find((s) => s.id === resumed.id);
+  assert.strictEqual((await listed()).endedAt, null, 'running');
+  const before = Date.now();
+  await call('POST', `/api/chats/${resumed.id}/end`, { keep: true });
+  let ended = null;
+  for (let i = 0; i < 80 && !(ended && ended.endedAt); i++) { ended = await listed(); await new Promise((r) => setTimeout(r, 100)); }
+  assert.ok(ended.endedAt >= before && ended.endedAt <= Date.now(), 'ended just now');
+  // Ended a moment ago, so turning the clearing on (it is by default) or changing its days leaves it listed.
+  assert.strictEqual((await call('PUT', '/api/prefs', { clearEndedDays: 1 })).body.clearEndedDays, 1);
+  assert.ok(await listed(), 'still listed');
+  assert.strictEqual((await call('PUT', '/api/prefs', { clearEndedDays: 0 })).status, 400);
+  await call('PUT', '/api/prefs', { clearEndedDays: 14 });
+  for (const c of (await call('GET', '/api/state')).body.sessions.filter((s) => s.kind === 'chat' && s.id !== chat.id)) await call('POST', `/api/chats/${c.id}/end`, {});
 
   // Reorganize's move: all or none.
   const SID = 'dddddddd-4444-4444-8444-444444444444';

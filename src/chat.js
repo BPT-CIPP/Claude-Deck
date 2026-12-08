@@ -335,6 +335,9 @@ class ChatManager extends EventEmitter {
       seen: fields.seen || null,
       context: null, // { tokens, max, percent } from get_context_usage
       state: fields.state || 'starting',
+      // When Claude last exited, while it's ended: what clearing old ended sessions counts from
+      // (prefs.clearEnded). Kept across restarts; null while it runs.
+      endedAt: fields.endedAt || null,
       note: fields.note || null,
       // The session this one was forked from (a fork, or a rewind): its running totals carry on.
       forkedFrom: fields.forkedFrom || null,
@@ -463,7 +466,7 @@ class ChatManager extends EventEmitter {
     // unless asked for. Respect a user who turned checkpointing off.
     if (!env.CLAUDE_CODE_DISABLE_FILE_CHECKPOINTING) env.CLAUDE_CODE_ENABLE_SDK_FILE_CHECKPOINTING = '1';
     const proc = spawn(cmd, argv, { cwd: chat.cwd, env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
-    Object.assign(chat, { proc, pid: proc.pid || null, state: 'starting', busy: false, queued: 0, stderr: '', ending: false, command: displayCommand(args) });
+    Object.assign(chat, { proc, pid: proc.pid || null, state: 'starting', endedAt: null, busy: false, queued: 0, stderr: '', ending: false, command: displayCommand(args) });
     proc.stdin.on('error', () => {}); // EPIPE when Claude exits first
     let buf = '';
     proc.stdout.setEncoding('utf8');
@@ -631,6 +634,7 @@ class ChatManager extends EventEmitter {
       return;
     }
     chat.state = 'exited';
+    chat.endedAt = Date.now();
     chat.exitCode = code;
     if (errMessage) this._push(chat, { kind: 'error', text: `Claude Code could not start: ${errMessage}` });
     else if (code) this._push(chat, { kind: 'error', text: `Claude Code stopped (exit code ${code}).${chat.stderr.trim() ? `\n${clip(chat.stderr.trim(), 1500)}` : ''}` });
@@ -1758,7 +1762,7 @@ class ChatManager extends EventEmitter {
     const rows = [...this.chats.values()].map((c) => ({
       id: c.id, name: c.name, color: c.color, cwd: c.cwd, options: c.options, sessionId: c.sessionId, createdAt: c.createdAt,
       lastPrompt: c.lastPrompt, lastReply: c.lastReply, model: c.model, permissionMode: c.permissionMode, costUSD: c.costUSD, command: c.command,
-      seen: c.seen,
+      seen: c.seen, endedAt: c.endedAt,
     }));
     try { writeJsonAtomic(this.file, rows); } catch { /* retried on the next change */ }
   }
@@ -1794,6 +1798,7 @@ class ChatManager extends EventEmitter {
       status: s.status,
       waitingFor: s.waitingFor,
       statusSince: chat.statusSince,
+      endedAt: chat.endedAt,
       launchedAt: chat.createdAt,
       lastPrompt: chat.lastPrompt,
       lastReply: chat.lastReply,

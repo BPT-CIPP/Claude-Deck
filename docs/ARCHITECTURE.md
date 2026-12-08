@@ -177,6 +177,12 @@ test/compat/            npm run compat: Claude Deck's code against the real clau
 
 ## Where things are stored
 
+Chats and terminals in the window are saved with the time they ended (`endedAt` in `chats.json` and
+`terminals.json`; a Windows Terminal tab's is its host's stamp in `tabs\`). `Live.clearEnded`
+(`src/live.js`) takes a session off the Sessions list once it has been ended for the days set in
+Preferences (`clearEnded`, `clearEndedDays`: on, 14), as Clear all would. The server runs it at
+start, every hour, and when that preference changes. The conversation stays in History.
+
 Claude Deck's own data is in `%LOCALAPPDATA%\ClaudeDeck\` (or `CLAUDE_DECK_DATA`): `prefs.json`,
 `registry.json` (terminal sessions it launched), `chats.json` (open chats), `tabs\` (tab host status),
 `terminals.json` (terminals in the window, listed again as ended after a restart), `terminals\`
@@ -184,7 +190,7 @@ Claude Deck's own data is in `%LOCALAPPDATA%\ClaudeDeck\` (or `CLAUDE_DECK_DATA`
 `history-cache.json`, `history-folders.json` (conversations moved to another folder in History's
 folder view), `history-folder-names.json` (names given to folders there; the folders on disk aren't
 renamed), `history-titles.json` (the names sessions were given in Claude Deck, by conversation, which
-History lists them under), `models.json` (Claude Code's model list and the version it came from),
+History lists them under, and which a session resumed from History starts with), `models.json` (Claude Code's model list and the version it came from),
 `backups\` (the last 30 versions of each settings file), `rewinds\` (files as
 they were before each of the last 20 restores, for Undo), `trash\` (deleted conversations, removed for
 good after 30 days), `attachments\<chat id>\` (copies of files dropped on a chat's reply box, which

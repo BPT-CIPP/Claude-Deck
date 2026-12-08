@@ -162,6 +162,70 @@ test('a terminal in the window gets its status from the record of the pid its ho
   clearTimeout(live.pokeTimer);
 });
 
+test('ended sessions leave the list once ended for the days in Preferences; newer, running and just-resumed ones stay', () => {
+  const { ChatManager } = require('../src/chat');
+  const registry = new Registry();
+  for (const e of registry.all()) registry.remove(e.id);
+  const DAY = 24 * 3600 * 1000;
+  const now = Date.now();
+  const metas = { [SID]: { sessionId: SID, updatedAt: now - 7 * DAY } };
+  const history = { get: (sid) => metas[sid] || null, stamp: () => null, tokensFor: () => null };
+  // Chats as saved: the time each ended comes back with them after a restart.
+  const file = path.join(box.dataDir, 'chats-clear.json');
+  fs.writeFileSync(file, JSON.stringify([
+    { id: 'old', cwd: 'C:\\work', createdAt: now - 40 * DAY, endedAt: now - 15 * DAY, sessionId: SID },
+    { id: 'recent', cwd: 'C:\\work', createdAt: now - 40 * DAY, endedAt: now - 13 * DAY },
+    // Saved by a Claude Deck that didn't note when they ended: counted from the conversation's
+    // last activity (a week ago), or with no conversation from when the chat started.
+    { id: 'unnoted-active', cwd: 'C:\\work', createdAt: now - 40 * DAY, sessionId: SID },
+    { id: 'unnoted-empty', cwd: 'C:\\work', createdAt: now - 40 * DAY },
+  ]));
+  const chats = new ChatManager({ history, file });
+  const terms = [
+    { id: 'term-old', kind: 'embedded', cwd: 'C:\\work', state: 'exited', endedAt: now - 20 * DAY, launchedAt: now - 30 * DAY, sessionId: null },
+    { id: 'term-resumed', kind: 'embedded', cwd: 'C:\\work', state: 'exited', endedAt: now - 20 * DAY, launchedAt: now - 30 * DAY, sessionId: null },
+    { id: 'term-running', kind: 'embedded', cwd: 'C:\\work', state: 'running', endedAt: null, launchedAt: now - 30 * DAY, sessionId: null },
+  ];
+  const removed = [];
+  const terminals = { on: () => {}, list: () => terms, learn: () => {}, end: (id, o) => removed.push(['terminal', id, o]) };
+  registry.add({ id: 'tab-old', title: 't', cwd: 'C:\\work', windowName: 'w', launchedAt: now - 30 * DAY });
+  writeTab('tab-old', { state: 'exited', claudePid: null, sessionId: null, updatedAt: now - 15 * DAY });
+  registry.add({ id: 'tab-new', title: 't', cwd: 'C:\\work', windowName: 'w', launchedAt: now - 30 * DAY });
+  writeTab('tab-new', { state: 'exited', claudePid: null, sessionId: null, updatedAt: now - DAY });
+  registry.add({ id: 'tab-failed', title: 't', cwd: 'C:\\work', windowName: 'w', launchedAt: now - 30 * DAY, launchError: 'wt.exe not found' });
+  const launcher = { close: (id) => removed.push(['close', id]), dismiss: (id) => removed.push(['dismiss', id]) };
+  const live = new Live({ registry, history, chats, terminals });
+  const sweep = () => { const n = live.clearEnded(launcher, now); clearTimeout(live.pokeTimer); return n; };
+  const left = () => chats.list().map((c) => c.id).sort();
+  try {
+    live._compute();
+    const endedAt = (id) => live.state.sessions.find((s) => s.id === id).endedAt;
+    assert.deepStrictEqual(['old', 'unnoted-active', 'unnoted-empty', 'term-running', 'tab-old', 'tab-failed'].map(endedAt),
+      [now - 15 * DAY, now - 7 * DAY, now - 40 * DAY, null, now - 15 * DAY, now - 30 * DAY]);
+
+    prefs.save({ clearEnded: false });
+    assert.strictEqual(sweep(), 0, 'off: nothing goes');
+    assert.strictEqual(left().length, 4);
+
+    prefs.save({ clearEnded: true });
+    terms[1].state = 'running'; // resumed since the list was worked out
+    assert.strictEqual(sweep(), 5);
+    assert.deepStrictEqual(left(), ['recent', 'unnoted-active']);
+    assert.deepStrictEqual(removed, [['close', 'tab-old'], ['dismiss', 'tab-failed'], ['terminal', 'term-old', { remove: true }]]);
+
+    // Fewer days: the ones ended longer ago than that go too.
+    prefs.save({ clearEndedDays: 10 });
+    live._compute();
+    assert.strictEqual(sweep() >= 1, true);
+    assert.deepStrictEqual(left(), ['unnoted-active']);
+  } finally {
+    prefs.save({ clearEnded: true, clearEndedDays: 14 });
+    clearInterval(chats.sleepTimer);
+    clearTimeout(chats.saveTimer);
+    for (const id of ['tab-old', 'tab-new', 'tab-failed']) registry.remove(id);
+  }
+});
+
 test('prefs reject unknown keys, wrong types and bad enum values', () => {
   assert.throws(() => prefs.save({ nope: 1 }), /Unknown preference/);
   assert.throws(() => prefs.save({ notifySound: 'yes' }), /wrong type/);

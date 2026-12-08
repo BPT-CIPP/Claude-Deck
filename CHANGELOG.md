@@ -6,6 +6,24 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [1.24.0] - 2026-12-07
+
+### Added
+- **Ended sessions clear themselves from the Sessions list.** A session that has been ended for 14
+  days leaves the list, as **Clear all** would remove it (an ended Windows Terminal tab is closed);
+  its conversation stays in History. Set the number of days (1 to 365), or turn it off, under
+  **Claude Deck Preferences → Dashboard → Ended sessions**. The days count from when the session
+  ended. One that ended before this version counts from when its conversation was last active.
+
+### Fixed
+- **A conversation resumed from History keeps its name.** History listed a conversation under the
+  name its session was given in Claude Deck, but resuming it started a session with no name, which
+  showed Claude Code's own title for it (often the first prompt). The session now starts under the
+  name History shows, and a fork is named after it with "(fork)". **Continue here** on a session
+  started outside Claude Deck, and **Most tokens this week**, use that name too.
+- **Desktop notifications carry Claude Deck's current icon.** They named no icon, so Edge showed
+  the one it saved when Claude Deck was installed as an app, which could be an older one.
+
 ## [1.23.2] - 2026-12-04
 
 ### Fixed
@@ -737,6 +755,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[1.24.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.2...v1.24.0
 [1.23.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.1...v1.23.2
 [1.23.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.0...v1.23.1
 [1.23.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.22.0...v1.23.0

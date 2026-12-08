@@ -24,6 +24,8 @@ const DEFAULTS = Object.freeze({
   showToolIcons: false,        // an emoji beside each tool call in a chat
   clearChatOnClear: true,      // /clear also empties the chat's messages, as Claude Code clears its screen
   showExternal: true,          // show Claude sessions running outside Claude Deck
+  clearEnded: true,            // take ended sessions off the Sessions list once they've been ended a while (History keeps them)
+  clearEndedDays: 14,          // how long that is, in days: a whole number within RANGES
   stopWhenClosed: true,        // stop the local server a while after the dashboard window closes
   allowApiBilling: false,      // start sessions that would bill an API or cloud account (src/billing.js)
   runHereAs: 'chat',           // what "here in Claude Deck" starts: 'chat' (stream-json, the dashboard's own reply box) or 'terminal' (Claude Code's own interface in a terminal in the window)
@@ -49,6 +51,11 @@ const ENUMS = {
   fontCode: CODE_FONTS,
 };
 
+// Whole numbers, each within [least, most].
+const RANGES = {
+  clearEndedDays: [1, 365],
+};
+
 function file() {
   return path.join(paths.dataDir(), 'prefs.json');
 }
@@ -65,6 +72,7 @@ function load() {
   const out = { ...DEFAULTS };
   for (const key of Object.keys(DEFAULTS)) {
     if (!(key in stored) || !sameType(DEFAULTS[key], stored[key])) continue;
+    if (RANGES[key] && !inRange(key, stored[key])) continue;
     out[key] = ENTRY_OK[key] ? stored[key].filter(ENTRY_OK[key]) : stored[key];
   }
   return out;
@@ -75,6 +83,11 @@ function sameType(def, value) {
   return typeof def === typeof value;
 }
 
+function inRange(key, value) {
+  const [least, most] = RANGES[key];
+  return Number.isInteger(value) && value >= least && value <= most;
+}
+
 function save(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new UserError('Preferences must be an object.');
   const next = load();
@@ -82,6 +95,7 @@ function save(patch) {
     if (!Object.hasOwn(DEFAULTS, key)) throw new UserError(`Unknown preference: ${key}`);
     if (!sameType(DEFAULTS[key], value)) throw new UserError(`Preference ${key} has the wrong type.`);
     if (ENUMS[key] && !ENUMS[key].includes(value)) throw new UserError(`Preference ${key} must be one of: ${ENUMS[key].join(', ')}`);
+    if (RANGES[key] && !inRange(key, value)) throw new UserError(`Preference ${key} must be a whole number from ${RANGES[key][0]} to ${RANGES[key][1]}.`);
     if (ENTRY_OK[key] && !value.every(ENTRY_OK[key])) throw new UserError(key === 'favorites' ? 'Pinned folders must be paths.' : 'Each preset needs a name and its options.');
     next[key] = value;
   }
@@ -90,4 +104,4 @@ function save(patch) {
   return next;
 }
 
-module.exports = { DEFAULTS, THEMES, FONTS, CODE_FONTS, load, save };
+module.exports = { DEFAULTS, THEMES, FONTS, CODE_FONTS, RANGES, load, save };

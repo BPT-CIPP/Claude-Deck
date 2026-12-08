@@ -45,6 +45,8 @@ const DEFAULT_PORT = 47821;
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const IDLE_EXIT_MS = 90 * 1000;
 const WEEK_MS = 7 * 24 * 3600 * 1000;
+// How often ended sessions that have been ended long enough are taken off the list (prefs.clearEnded).
+const CLEAR_ENDED_MS = 3600 * 1000;
 // How long a restart's replacement waits for the old server to end its chats and exit.
 const RESTART_WAIT_MS = 30 * 1000;
 // Exit codes Start-ClaudeDeck.ps1's supervisor acts on: 0 = stopped on purpose (stay stopped),
@@ -461,6 +463,20 @@ async function main() {
   // A session renamed in the Sessions view: History shows its conversation under that name too
   // (an empty name goes back to Claude Code's own title).
   const nameInHistory = (sessionId, name) => { if (sessionId && typeof name === 'string') historyFolders.setTitles({ [sessionId]: name }); };
+  // The name a conversation was given in Claude Deck ('' when it has none). A session opened on
+  // that conversation starts under it, so it reads the same in Sessions as it did in History.
+  const givenName = (sessionId) => historyFolders.titles()[sessionId] || '';
+
+  // Ended sessions leave the Sessions list once they've been ended as long as Preferences says
+  // (src/live.js clearEnded): at start, every hour, and when that preference changes.
+  function clearOldEnded() {
+    try {
+      const cleared = live.clearEnded(launcher);
+      if (cleared) console.log(`Cleared ${cleared} ended session${cleared === 1 ? '' : 's'} from the list (ended ${prefsStore.load().clearEndedDays} or more days ago)`);
+    } catch (err) {
+      console.error('clearing old ended sessions failed:', err);
+    }
+  }
 
   const routes = {
     'GET /api/ping': () => ({ ok: true, pid: process.pid, version: VERSION }),
@@ -492,8 +508,9 @@ async function main() {
       const since = weekly ? weekly.resetsAt - WEEK_MS : now - WEEK_MS;
       await history.refreshSubagents(history.list().filter((m) => (m.updatedAt || 0) >= since).map((m) => m.sessionId));
       const open = new Set(liveSessionIds());
+      const given = historyFolders.titles(); // listed under the names History shows
       const sessions = history.usageSince(since).map(({ sessionId, tokens, meta }) => ({
-        sessionId, tokens, title: meta.title, cwd: meta.cwd, updatedAt: meta.updatedAt, open: open.has(sessionId),
+        sessionId, tokens, title: given[sessionId] || meta.title, cwd: meta.cwd, updatedAt: meta.updatedAt, open: open.has(sessionId),
       }));
       return { since, basis: weekly ? 'plan' : 'rolling', sessions };
     },
@@ -700,7 +717,7 @@ async function main() {
     'POST /api/external/:pid/to-chat': async (req, p) => {
       const x = await findExternal(p.pid);
       if (!x.sessionId || !x.cwd) throw new UserError('That session has no conversation to continue yet.');
-      const next = { mode: 'resume', resumeId: x.sessionId, cwd: x.cwd, name: x.name || '' };
+      const next = { mode: 'resume', resumeId: x.sessionId, cwd: x.cwd, name: x.name || givenName(x.sessionId) };
       preflight(next);
       process.kill(x.pid);
       await waitForExit(x.pid, 8000);
@@ -837,13 +854,17 @@ async function main() {
       if (!meta) throw new UserError('That conversation was not found in history.', 404);
       if (!meta.cwd) throw new UserError('That conversation has no recorded folder, so it cannot be resumed from here.');
       const defaults = body.options && typeof body.options === 'object' ? body.options : {};
+      // Unless the caller names it, the session keeps the name History lists the conversation
+      // under; a fork is a second conversation, so its name says which of the two it is.
+      const fork = body.fork === true;
+      const given = givenName(meta.sessionId);
       const options = {
         ...defaults,
         mode: 'resume',
         resumeId: meta.sessionId,
-        fork: body.fork === true,
+        fork,
         cwd: meta.cwd,
-        name: typeof body.name === 'string' ? body.name : '',
+        name: (typeof body.name === 'string' && body.name.trim()) || (given && fork ? `${given.slice(0, 113)} (fork)` : given),
       };
       const result = body.target === 'terminal' ? launcher.launch(options) : startHere(options);
       live.poke(0);
@@ -916,7 +937,10 @@ async function main() {
 
     'GET /api/prefs': () => prefsStore.load(),
     'PUT /api/prefs': async (req) => {
-      const next = prefsStore.save(await readBody(req));
+      const patch = await readBody(req);
+      const next = prefsStore.save(patch);
+      // Turned on, or set to fewer days: what's due goes now, as the change is made.
+      if ('clearEnded' in patch || 'clearEndedDays' in patch) clearOldEnded();
       live.tick();
       return next;
     },
@@ -1169,6 +1193,11 @@ async function main() {
     historyFolders.prune(known);
     historyFolders.pruneTitles(known);
   } catch (err) { console.error('tidying history folders failed:', err); }
+  // The list is worked out once before anything watches it, so old ended sessions are gone from
+  // it by the time the page asks.
+  await live.tick();
+  clearOldEnded();
+  setInterval(clearOldEnded, CLEAR_ENDED_MS).unref();
   live.start();
   usage.start();
   detectClaude().then(() => { refreshModels(); checkLatestClaude(); }).catch((err) => console.error('checking Claude Code failed:', err));
