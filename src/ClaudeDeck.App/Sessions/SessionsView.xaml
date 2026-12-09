@@ -1,0 +1,222 @@
+<UserControl
+    x:Class="ClaudeDeck.App.Sessions.SessionsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClaudeDeck.App.Sessions"
+    xmlns:c="using:ClaudeDeck.App.Controls">
+
+    <UserControl.Resources>
+        <CollectionViewSource x:Name="LaneSource" IsSourceGrouped="True" />
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ListColumn" Width="280" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- The session list: lanes in a fixed order, the ones that need you first. -->
+        <Grid Background="{ThemeResource DeckSurfaceBaseBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="ListTop" Padding="8,8,8,4" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <SplitButton x:Name="NewButton" HorizontalAlignment="Stretch" Click="OnNewSplit"
+                             ToolTipService.ToolTip="New session (Ctrl+N)" AutomationProperties.Name="New session">
+                    <SplitButton.Resources>
+                        <StaticResource x:Key="SplitButtonBackground" ResourceKey="DeckAccentBrush" />
+                        <StaticResource x:Key="SplitButtonBackgroundPointerOver" ResourceKey="DeckAccentHoverBrush" />
+                        <StaticResource x:Key="SplitButtonBackgroundPressed" ResourceKey="DeckAccentPressedBrush" />
+                        <StaticResource x:Key="SplitButtonForeground" ResourceKey="DeckAccentTextBrush" />
+                        <StaticResource x:Key="SplitButtonForegroundPointerOver" ResourceKey="DeckAccentTextBrush" />
+                        <StaticResource x:Key="SplitButtonForegroundPressed" ResourceKey="DeckAccentTextBrush" />
+                    </SplitButton.Resources>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE710;" FontSize="14" />
+                        <TextBlock x:Name="NewLabel" Text="New session" />
+                    </StackPanel>
+                    <SplitButton.Flyout>
+                        <MenuFlyout>
+                            <MenuFlyoutItem x:Name="QuickStartItem" Text="Quick start in the default folder" Click="OnQuickStart"
+                                            KeyboardAcceleratorTextOverride="Ctrl+Shift+N" />
+                        </MenuFlyout>
+                    </SplitButton.Flyout>
+                </SplitButton>
+                <Button x:Name="RailButton" Grid.Column="1" Width="32" Height="32" Padding="0" Click="OnToggleRail"
+                        ToolTipService.ToolTip="Show lamps only (Ctrl+B)" AutomationProperties.Name="Show lamps only">
+                    <FontIcon Glyph="&#xE89F;" FontSize="14" />
+                </Button>
+            </Grid>
+
+            <Grid x:Name="FilterRow" Grid.Row="1" Padding="8,4,8,4" ColumnSpacing="4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter sessions" QueryIcon="Filter" TextChanged="OnFilterChanged"
+                                ToolTipService.ToolTip="Filter sessions (/)" AutomationProperties.Name="Filter sessions" />
+                <Button x:Name="SortButton" Grid.Column="1" Width="32" Height="32" Padding="0"
+                        ToolTipService.ToolTip="Sort: most recent activity" AutomationProperties.Name="Sort sessions">
+                    <FontIcon Glyph="&#xE8CB;" FontSize="14" />
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <RadioMenuFlyoutItem Text="Most recent activity" GroupName="sort" IsChecked="True" Tag="0" Click="OnSortChanged" />
+                            <RadioMenuFlyoutItem Text="Name (A to Z)" GroupName="sort" Tag="1" Click="OnSortChanged" />
+                            <RadioMenuFlyoutItem Text="Folder (A to Z)" GroupName="sort" Tag="2" Click="OnSortChanged" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+
+            <TextBlock x:Name="Summary" Grid.Row="2" Margin="12,2,12,6" Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
+
+            <ListView x:Name="List" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True"
+                      ItemClick="OnRowClick" SelectionChanged="OnSelectionChanged" KeyDown="OnListKey"
+                      ContainerContentChanging="OnRowContainer" AutomationProperties.Name="Sessions">
+                <ListView.GroupStyle>
+                    <GroupStyle HidesIfEmpty="True">
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <TextBlock Text="{Binding Header}" Style="{StaticResource DeckLaneHeaderStyle}" VerticalAlignment="Center" />
+                                    <!-- On the Ended lane only: takes every ended session off the list. -->
+                                    <HyperlinkButton Content="Clear all" Padding="4,0,4,0" FontSize="12" Visibility="{Binding ClearVisibility}" Click="OnClearAll"
+                                                     ToolTipService.ToolTip="Take every ended session off the list. Their conversations stay in History." />
+                                </StackPanel>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListView.GroupStyle>
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:SessionRow">
+                        <Grid Height="52" ColumnSpacing="8" Background="{x:Bind Wash, Mode=OneWay}" CornerRadius="4" Padding="4,0,4,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="3" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <!-- The tag sits after the lamp, clear of the list's own selection bar at the row's left edge. -->
+                            <Rectangle Grid.Column="1" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center"
+                                       Fill="{x:Bind TagBrush, Mode=OneWay}" Visibility="{x:Bind TagVisibility, Mode=OneWay}" />
+                            <StackPanel VerticalAlignment="Center" Spacing="2" Margin="4,0,0,0">
+                                <c:StatusLamp Lane="{x:Bind Lamp, Mode=OneWay}" HorizontalAlignment="Center" />
+                                <TextBlock Text="{x:Bind Monogram, Mode=OneWay}" FontSize="10" HorizontalAlignment="Center"
+                                           Foreground="{ThemeResource DeckTextSecondaryBrush}" Visibility="{x:Bind NarrowVisibility, Mode=OneWay}" />
+                            </StackPanel>
+                            <Grid Grid.Column="2" VerticalAlignment="Center" ColumnSpacing="8" Visibility="{x:Bind WideVisibility, Mode=OneWay}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{x:Bind Title, Mode=OneWay}" Style="{StaticResource DeckBodyStrongStyle}"
+                                           Opacity="{x:Bind TitleOpacity, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Since, Mode=OneWay}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind SubLine, Mode=OneWay}"
+                                           Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                            </Grid>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+        </Grid>
+
+        <c:PaneSplitter x:Name="Splitter" Grid.Column="1" Background="{ThemeResource DeckSurfaceBaseBrush}" />
+
+        <!-- The selected session: what it is, then its surface. -->
+        <Grid Grid.Column="2" Background="{ThemeResource DeckSurfaceLayerBrush}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="2" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Grid x:Name="Header" Height="44" Padding="12,0,0,0" ColumnSpacing="10"
+                  BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" MinWidth="80" MaxWidth="420" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <c:StatusLamp x:Name="HeaderLamp" VerticalAlignment="Center" />
+                <TextBlock x:Name="NameText" Grid.Column="1" Style="{StaticResource DeckSectionTitleStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <TextBox x:Name="NameBox" Grid.Column="1" Visibility="Collapsed" MaxLength="120" VerticalAlignment="Center" MinWidth="220"
+                         KeyDown="OnNameKey" LostFocus="OnNameLostFocus" AutomationProperties.Name="Session name" />
+                <TextBlock x:Name="StatusLine" Grid.Column="2" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- The one main action (resume, continue here, retry) stands apart from the rest. -->
+                <Button x:Name="PrimaryButton" Grid.Column="3" Content="Resume session" Style="{StaticResource AccentButtonStyle}" Click="OnPrimary" VerticalAlignment="Center" />
+                <CommandBar Grid.Column="4" DefaultLabelPosition="Right" Background="Transparent" VerticalAlignment="Center">
+                    <AppBarButton x:Name="ChangesButton" Icon="Switch" Label="Changes" Click="OnChanges" ToolTipService.ToolTip="The files this session changed, turn by turn" />
+                    <AppBarButton x:Name="FolderButton" Icon="OpenLocal" Label="Open folder" Click="OnOpenFolder" />
+                    <AppBarButton x:Name="EndButton" Label="End session" Click="OnEnd" ToolTipService.ToolTip="End session (Ctrl+W)">
+                        <AppBarButton.Icon>
+                            <FontIcon Glyph="&#xE711;" />
+                        </AppBarButton.Icon>
+                    </AppBarButton>
+                    <AppBarButton x:Name="RemoveButton" Icon="Delete" Label="Remove" Click="OnRemove" ToolTipService.ToolTip="Remove from the list (Ctrl+W)" />
+                    <AppBarButton x:Name="MoreButton" Icon="More" Label="More">
+                        <AppBarButton.Flyout>
+                            <MenuFlyout x:Name="MoreMenu" Opening="OnMoreOpening" />
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
+                    <AppBarButton x:Name="DetailsToggle" Icon="ShowResults" Label="Hide details" Click="OnToggleDetails" />
+                </CommandBar>
+            </Grid>
+
+            <Grid x:Name="FactsRow" Grid.Row="1" Height="32" Padding="12,0,12,0" BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1">
+                <!-- In a narrow window the facts scroll sideways. -->
+                <ScrollViewer HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Hidden" VerticalScrollMode="Disabled" VerticalScrollBarVisibility="Disabled">
+                    <StackPanel x:Name="Facts" Orientation="Horizontal" Spacing="16" VerticalAlignment="Center" />
+                </ScrollViewer>
+            </Grid>
+
+            <InfoBar x:Name="ErrorBar" Grid.Row="2" Severity="Error" IsOpen="False" />
+            <InfoBar x:Name="Strip" Grid.Row="3" IsClosable="False" IsOpen="False" />
+
+            <Border x:Name="FocusBar" Grid.Row="4" Background="{ThemeResource DeckBorderSubtleBrush}" />
+
+            <Grid x:Name="Surface" Grid.Row="5">
+                <Border x:Name="TerminalHost" />
+                <ListView x:Name="Transcript" SelectionMode="None" Visibility="Collapsed" Padding="16,8,16,16" AutomationProperties.Name="Conversation">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="local:TranscriptLine">
+                            <StackPanel Spacing="2" Margin="0,6,0,6">
+                                <TextBlock Text="{x:Bind Label}" Style="{StaticResource DeckLaneHeaderStyle}" />
+                                <TextBlock Text="{x:Bind Body}" FontFamily="{x:Bind Font}" FontSize="{x:Bind Size}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
+                                           Foreground="{ThemeResource DeckTextPrimaryBrush}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+                <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="460">
+                    <TextBlock x:Name="EmptyTitle" Text="No active sessions" Style="{StaticResource DeckSectionTitleStyle}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="EmptyText" Style="{StaticResource DeckBodyStyle}" TextWrapping="Wrap" HorizontalTextAlignment="Center"
+                               Foreground="{ThemeResource DeckTextSecondaryBrush}"
+                               Text="Start a Claude Code session in any project folder to work here and see when it needs you." />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                        <Button x:Name="EmptyStart" Content="Start a session" Style="{StaticResource AccentButtonStyle}" Click="OnNewSession" />
+                        <Button x:Name="EmptyQuick" Content="Quick start" Click="OnQuickStart" ToolTipService.ToolTip="Quick start in the default folder (Ctrl+Shift+N)" />
+                        <Button x:Name="EmptyClear" Content="Clear filter" Click="OnClearFilter" Visibility="Collapsed" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

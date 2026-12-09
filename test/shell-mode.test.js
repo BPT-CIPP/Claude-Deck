@@ -29,7 +29,9 @@ test('a command that runs out of time is stopped with everything it started', { 
   // its pid, then waits. Ending only the first would leave the second running.
   const pidFile = path.join(box.root, 'child.pid');
   const command = `$p = Start-Process powershell.exe -ArgumentList '-NoProfile','-NonInteractive','-Command','Start-Sleep 120' -WindowStyle Hidden -PassThru; Set-Content -LiteralPath '${pidFile.replace(/'/g, "''")}' -Value $p.Id; Start-Sleep 120`;
-  const r = await runPowerShell(command, box.root, { timeoutMs: 2500 });
+  // Long enough for both PowerShells to have started (each can take 2 or 3 seconds on a busy PC):
+  // cut off sooner, the second one starts as the first is ended, and is nobody's child to end.
+  const r = await runPowerShell(command, box.root, { timeoutMs: 10000 });
   assert.strictEqual(r.timedOut, true);
   assert.strictEqual(r.exitCode, null);
   const childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());

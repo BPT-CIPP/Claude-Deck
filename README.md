@@ -15,6 +15,7 @@ also edits your Claude Code settings.
 
 ## Contents
 
+- [The native app](#the-native-app)
 - [Requirements](#requirements)
 - [Install](#install)
 - [Pin it to the taskbar](#pin-it-to-the-taskbar)
@@ -27,6 +28,41 @@ also edits your Claude Code settings.
 - [Known limits](#known-limits)
 - [Contributing](#contributing)
 - [License](#license)
+
+## The native app
+
+Claude Deck is also a native Windows program: one window, built with WinUI 3, in which every
+session is Claude Code's own terminal interface. It keeps the session list with its status lamps,
+notifications, History, the change timeline, the Claude Code settings editor, plan usage, the
+Ctrl+K search and Preferences, and it reads the same data folder as the browser version described
+in the rest of this file. Use one or the other at a time.
+
+**It needs:** Windows 11 (or Windows 10 version 2004 or later), the .NET 8 SDK (which builds it),
+Claude Code, and the Microsoft Edge WebView2 Runtime (part of Windows 11). The stand-in used by its
+tests needs Node.js; running the app does not.
+
+**Where the folder has to be.** The program is built on your own PC, and many managed PCs run a
+Microsoft Defender rule that blocks programs Windows has not seen before. Keep this folder under a
+location your organization's Defender policy excludes from that rule. If Windows answers "Access is
+denied" when Claude Deck starts, the folder is outside such a location: move or clone it into one,
+then install again. Whoever manages Defender on your PC can tell you which folders those are.
+
+```powershell
+.\Start-ClaudeDeckApp.ps1 -Install          # checks what it needs, builds, makes the shortcuts, starts it
+.\Start-ClaudeDeckApp.ps1                   # starts it (builds first if it hasn't been built)
+.\Start-ClaudeDeckApp.ps1 -Build            # builds again after the source changed (close Claude Deck first)
+.\Start-ClaudeDeckApp.ps1 -InstallStartup   # starts it each time you sign in (also a switch in Preferences)
+.\Start-ClaudeDeckApp.ps1 -Uninstall        # removes the shortcuts; keeps your data and the built program
+```
+
+**Using it.** *New session* (Ctrl+N) asks for a folder and options; Ctrl+Shift+N starts one in your
+default folder. The session is Claude Code itself, so every key goes to it, except the few the
+window keeps: Ctrl+Tab and Ctrl+Shift+Tab (next and previous session), Ctrl+K (search), Ctrl+Shift+N,
+Alt+1 to Alt+4 (the views), F2 (rename), and Alt+1 or F6 on Sessions to leave the terminal for the
+session list and go back. Press ? outside the terminal for the full list. Sessions started in
+other terminals are listed too, with their status, and can be ended or continued in the window.
+
+How it is put together: [docs/NATIVE-APP.md](docs/NATIVE-APP.md).
 
 ## Requirements
 

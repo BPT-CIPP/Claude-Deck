@@ -38,3 +38,12 @@ jobs:
       # The node:test suite. No Claude API calls: it uses test/fixtures/fake-claude.js.
       - name: Tests
         run: npm test
+
+      # The native app (docs/NATIVE-APP.md): its logic's tests, with the same stand-in for Claude
+      # Code, on the .NET SDK the runner image carries. Then the window itself, built only: it
+      # can't be shown here, and the build is what catches a XAML or wiring mistake.
+      - name: Native app tests
+        run: dotnet test test/ClaudeDeck.Tests/ClaudeDeck.Tests.csproj --nologo
+
+      - name: Native app build
+        run: dotnet build src/ClaudeDeck.App/ClaudeDeck.App.csproj -c Release --nologo

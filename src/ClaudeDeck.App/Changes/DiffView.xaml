@@ -1,0 +1,51 @@
+<UserControl
+    x:Class="ClaudeDeck.App.ChangesViews.DiffView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClaudeDeck.App.ChangesViews">
+
+    <Grid Background="{ThemeResource DeckSurfaceElevatedBrush}">
+        <!-- Both ways: long lines scroll sideways. The repeater draws only the lines in view. -->
+        <ScrollViewer x:Name="Scroller" HorizontalScrollMode="Enabled" HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Enabled" VerticalScrollBarVisibility="Auto"
+                      IsTabStop="True" UseSystemFocusVisuals="True" AutomationProperties.Name="Diff">
+            <ItemsRepeater x:Name="Lines" HorizontalAlignment="Left" Margin="0,4,0,4">
+                <ItemsRepeater.Layout>
+                    <StackLayout />
+                </ItemsRepeater.Layout>
+                <ItemsRepeater.ItemTemplate>
+                    <DataTemplate x:DataType="local:DiffRow">
+                        <Grid Height="20" AutomationProperties.Name="{x:Bind Narration}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="52" />
+                                <ColumnDefinition Width="20" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Grid.ColumnSpan="2" Background="{ThemeResource DeckSurfaceSunkBrush}" />
+                            <Border Grid.ColumnSpan="4" Background="{ThemeResource DeckDiffAddWashBrush}" Visibility="{x:Bind AddVisibility}" />
+                            <Border Grid.ColumnSpan="4" Background="{ThemeResource DeckDiffDelWashBrush}" Visibility="{x:Bind DeleteVisibility}" />
+                            <TextBlock Text="{x:Bind Old}" Style="{StaticResource DeckCodeStyle}" Foreground="{ThemeResource DeckTextTertiaryBrush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind New}" Style="{StaticResource DeckCodeStyle}" Foreground="{ThemeResource DeckTextTertiaryBrush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <!-- The marker is always drawn, so the color is never the only sign of an added or removed line. -->
+                            <TextBlock Grid.Column="2" Text="+" Style="{StaticResource DeckCodeStyle}" Foreground="{ThemeResource DeckSuccessBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{x:Bind AddVisibility}" />
+                            <TextBlock Grid.Column="2" Text="-" Style="{StaticResource DeckCodeStyle}" Foreground="{ThemeResource DeckDangerBrush}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="{x:Bind DeleteVisibility}" />
+                            <TextBlock Grid.Column="3" Text="{x:Bind Text}" Style="{StaticResource DeckCodeStyle}" TextWrapping="NoWrap" IsTextSelectionEnabled="True"
+                                       VerticalAlignment="Center" Margin="4,0,12,0" />
+                        </Grid>
+                    </DataTemplate>
+                </ItemsRepeater.ItemTemplate>
+            </ItemsRepeater>
+        </ScrollViewer>
+
+        <!-- Instead of lines: loading, or why there is nothing to show. -->
+        <StackPanel x:Name="Message" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="420" Padding="16">
+            <ProgressRing x:Name="Ring" IsActive="False" Visibility="Collapsed" Width="24" Height="24" />
+            <TextBlock x:Name="MessageText" Style="{StaticResource DeckCaptionStyle}" TextWrapping="Wrap" HorizontalTextAlignment="Center" />
+        </StackPanel>
+    </Grid>
+</UserControl>
