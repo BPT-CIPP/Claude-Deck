@@ -1,9 +1,8 @@
 'use strict';
 // Draws the Claude Deck mark (the pixel-art Claude Code mascot on a transparent background) and
-// writes the app icons:
-//   public/icons/icon-192.png, icon-512.png, icon-maskable-512.png, claude-deck.ico
-// Pure Node (zlib for PNG compression), so no image tools are needed. The same grid is drawn as
-// an SVG in public/index.html (.brand-mark); keep the two in step.
+// writes the program's icon, public/icons/claude-deck.ico (ClaudeDeck.App.csproj takes it from
+// there). Pure Node (zlib for PNG compression), so no image tools are needed. The same grid is in
+// src/ClaudeDeck.App/MascotIcons.cs (the taskbar and title bar mascot); keep the two in step.
 //
 //   node tools/make-icons.js
 
@@ -27,8 +26,6 @@ const MASCOT = [
   '..B.B....B.B..',
 ];
 const COLORS = { B: [0xd9, 0x77, 0x57], E: [0x14, 0x14, 0x13] };
-// Only the maskable icon has a background: the OS crops it to its own shape.
-const MASK_BG = [0x14, 0x14, 0x13];
 const COLS = MASCOT[0].length;
 const ROWS = MASCOT.length;
 
@@ -136,9 +133,6 @@ function ico(images) {
 function main() {
   fs.mkdirSync(OUT, { recursive: true });
   const plain = { pad: 0.02, bg: null };
-  for (const size of [192, 512]) fs.writeFileSync(path.join(OUT, `icon-${size}.png`), png(size, render(size, plain)));
-  // Maskable: full-bleed background, mark kept inside the central safe zone.
-  fs.writeFileSync(path.join(OUT, 'icon-maskable-512.png'), png(512, render(512, { pad: 0.2, bg: MASK_BG })));
   const icoImages = [16, 24, 32, 48, 64, 256].map((size) => ({ size, data: png(size, render(size, plain)) }));
   fs.writeFileSync(path.join(OUT, 'claude-deck.ico'), ico(icoImages));
   for (const f of fs.readdirSync(OUT)) console.log(`${f}  ${fs.statSync(path.join(OUT, f)).size} bytes`);

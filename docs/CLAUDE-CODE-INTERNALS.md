@@ -7,6 +7,12 @@ calls were made). Claude Code can change any of it in an update.
 
 Tags: ✅ verified (how is noted) · ⚠️ inferred or unconfirmed.
 
+Code pointers to `src/*.js`, `public/*` and the compat suite name the browser version, retired in
+2.0.0; that code is in git history at tag
+[`v1.25.0`](https://github.com/BPT-CIPP/Claude-Deck/tree/v1.25.0). The Claude Code behavior they
+describe is the record either way, and the sections on the streaming JSON protocol matter only to
+a program that drives Claude Code that way.
+
 ## The rule: not optional
 
 1. **Before** relying on anything Claude Code writes or sends, read the section here. It will save
@@ -290,7 +296,7 @@ Claude Code ships (local commands such as `clear` and bundled skills such as `da
 ✅ **Which commands a chat gets, and the rest** (2.1.312, 2026-11-02): the full inventory, what each
 does in stream-json, and the read-only control requests behind `/status`, `/hooks`,
 `/permissions`, `/memory`, `/skills`, `/diff`, `/export` and `/plan` are in
-[SLASH-COMMANDS.md](SLASH-COMMANDS.md). In short: a chat is offered each command's `local` twin
+[SLASH-COMMANDS.md](https://github.com/BPT-CIPP/Claude-Deck/blob/v1.25.0/docs/SLASH-COMMANDS.md). In short: a chat is offered each command's `local` twin
 (`supportsNonInteractive`, enabled only in non-interactive mode); the `local-jsx` ones are the
 terminal's. `/focus` is offered but answers "/focus isn't available here yet".
 
