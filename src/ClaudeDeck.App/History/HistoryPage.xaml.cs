@@ -68,7 +68,7 @@ public sealed class ConversationRow : INotifyPropertyChanged
 public sealed class ConversationGroup(string key, string name, bool isFolder, Brush? swatch = null) : ObservableCollection<ConversationRow>
 {
     public Brush? Swatch { get; } = swatch;
-    public Visibility SwatchVisibility => swatch is null ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility SwatchVisibility => Swatch is null ? Visibility.Collapsed : Visibility.Visible;
     internal IReadOnlyList<ConversationRow> All => all;
 
     private readonly List<ConversationRow> all = [];
