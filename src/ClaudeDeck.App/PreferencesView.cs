@@ -16,8 +16,11 @@ internal sealed class PreferencesView : UserControl
     private readonly StackPanel page = new() { Spacing = 24, MaxWidth = 840, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(24, 16, 24, 24) };
     private bool filling;
     // Made once, so the typed text and focus survive Fill() putting the page together again.
-    private readonly AutoSuggestBox search = new() { PlaceholderText = "Search preferences", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
-    private readonly TextBlock noMatch = Ui.Text("No preferences match.", "DeckCaptionStyle");
+    private readonly AutoSuggestBox search = new() { PlaceholderText = "Search preferences", QueryIcon = new SymbolIcon(Symbol.Find), Width = 280, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock title = Ui.Text("Preferences", "DeckPageTitleStyle");
+    // Title left, search right; made once so the search box keeps a single parent across Fill() calls.
+    private readonly Grid header = new() { ColumnSpacing = 16 };
+    private readonly StackPanel noMatch = new() { Spacing = 8, Visibility = Visibility.Collapsed };
     // The Tags section's buttons from the last Fill, to put the keyboard focus back after a redraw.
     private readonly Dictionary<string, Button> editButtons = [];
     private Button? newTagButton;
@@ -40,6 +43,23 @@ internal sealed class PreferencesView : UserControl
     {
         Content = new ScrollViewer { Content = page };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search preferences");
+        ToolTipService.SetToolTip(search, "Search preferences (Ctrl+F or /)");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        header.ColumnDefinitions.Add(new ColumnDefinition());
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.Children.Add(title);
+        Grid.SetColumn(search, 1);
+        header.Children.Add(search);
+        var clear = Ui.Button("Clear search", () =>
+        {
+            search.Text = "";
+            search.Focus(FocusState.Keyboard);
+        });
+        clear.HorizontalAlignment = HorizontalAlignment.Left;
+        noMatch.Children.Add(Ui.Text("No preferences match.", "DeckCaptionStyle"));
+        noMatch.Children.Add(clear);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(noMatch, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         search.TextChanged += (_, _) => ApplySearch();
         search.KeyDown += (_, e) =>
         {
@@ -81,10 +101,7 @@ internal sealed class PreferencesView : UserControl
         filling = true;
         var prefs = Prefs.Load();
         page.Children.Clear();
-        var title = Ui.Text("Preferences", "DeckPageTitleStyle");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
-        page.Children.Add(title);
-        page.Children.Add(search);
+        page.Children.Add(header);
         page.Children.Add(problem);
 
         // ---- Claude Code ----
@@ -106,10 +123,11 @@ internal sealed class PreferencesView : UserControl
                 Save("claudePath", picked.Path, Detect);
             }
         });
+        // Before the section is built, so the section's searchable text holds the detected path.
+        Detect();
         var claudeRows = new List<FrameworkElement> { Ui.Row("Program", "Where claude.exe is. Leave empty to have it found.", Ui.Across(path, browse)), found };
         if (ClaudeRows is not null) claudeRows.AddRange(ClaudeRows());
         page.Children.Add(Ui.Section("Claude Code", [.. claudeRows]));
-        Detect();
 
         // ---- New sessions ----
         var folder = new TextBox { Text = prefs.Text("defaultFolder"), Width = 360, IsSpellCheckEnabled = false };
@@ -148,7 +166,7 @@ internal sealed class PreferencesView : UserControl
         appearance.Add(Ui.Row("Text font", "Lists, labels and reading text.", Font(prefs, "fontText", Prefs.Fonts)));
         appearance.Add(Ui.Row("Heading font", "Titles and the small headings above groups.", Font(prefs, "fontLabels", Prefs.Fonts)));
         appearance.Add(Ui.Row("Code font", "The terminal, paths, commands and diffs. Fixed-width fonts only.", Font(prefs, "fontCode", Prefs.CodeFonts)));
-        appearance.Add(Ui.Row("Animate the mascot", "While a session works, the mascot in the title bar and on the taskbar sweats, its drops changing sides every second. Off, they hold still.", Toggle(prefs, "animateMascot", () => MascotMotionChanged?.Invoke())));
+        appearance.Add(Ui.Row("Animate the mascot", "Show animated sweat drops on the mascot while a session works, even when Windows animations are off. Turn off to keep them still.", Toggle(prefs, "animateMascot", () => MascotMotionChanged?.Invoke())));
         page.Children.Add(Ui.Section("Appearance", [.. appearance]));
 
         // ---- Sessions list ----
@@ -232,10 +250,20 @@ internal sealed class PreferencesView : UserControl
         var all = Tags.All();
         if (all.Count == 0) rows.Add(Ui.Text("No tags yet. Make one with New tag.", "DeckCaptionStyle"));
         foreach (var tag in all) rows.Add(TagRow(tag));
-        newTagButton = Ui.Button("New tag...", async () =>
+        newTagButton = new Button
+        {
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children = { new FontIcon { Glyph = "", FontSize = 12 }, new TextBlock { Text = "New tag..." } },
+            },
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(newTagButton, "New tag");
+        newTagButton.Click += async (_, _) =>
         {
             if (await TagDialog.Show(this) is { } made) Redraw(made.Id);
-        }, accent: true);
+        };
         var actions = new List<FrameworkElement> { newTagButton };
         if (Tags.MissingBuiltIn().Count > 0)
             actions.Add(Ui.Button("Restore built-in tags", () => Run(() => Tags.RestoreBuiltIn())));
@@ -247,7 +275,7 @@ internal sealed class PreferencesView : UserControl
     {
         var swatch = Deck.Swatch(tag.Id, ActualTheme, 14);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { Ui.Text(tag.Name) } };
-        if (Tags.IsBuiltIn(tag.Id)) text.Children.Add(Ui.Text("Built in", "DeckCaptionStyle"));
+        if (Tags.IsBuiltIn(tag.Id)) text.Children.Add(Ui.Text("Built-in", "DeckCaptionStyle"));
         var edit = Ui.Button("Edit", async () =>
         {
             if (await TagDialog.Show(this, tag) is not null) Redraw(tag.Id);

@@ -27,17 +27,17 @@
             <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
             <!-- How the list is grouped: by folder, by day (newest first), or by tag. -->
             <SelectorBar x:Name="Modes" Grid.Column="2" VerticalAlignment="Center" SelectionChanged="OnModeChanged">
-                <SelectorBarItem Tag="folders" IsSelected="True" ToolTipService.ToolTip="By folder" AutomationProperties.Name="By folder">
+                <SelectorBarItem Tag="folders" Text="Folders" IsSelected="True" ToolTipService.ToolTip="By folder" AutomationProperties.Name="By folder">
                     <SelectorBarItem.Icon>
                         <FontIcon Glyph="&#xE8B7;" />
                     </SelectorBarItem.Icon>
                 </SelectorBarItem>
-                <SelectorBarItem Tag="list" ToolTipService.ToolTip="By date, newest first" AutomationProperties.Name="By date">
+                <SelectorBarItem Tag="list" Text="Date" ToolTipService.ToolTip="By date, newest first" AutomationProperties.Name="By date">
                     <SelectorBarItem.Icon>
                         <FontIcon Glyph="&#xE823;" />
                     </SelectorBarItem.Icon>
                 </SelectorBarItem>
-                <SelectorBarItem Tag="tags" ToolTipService.ToolTip="By tag" AutomationProperties.Name="By tag">
+                <SelectorBarItem Tag="tags" Text="Tags" ToolTipService.ToolTip="By tag" AutomationProperties.Name="By tag">
                     <SelectorBarItem.Icon>
                         <FontIcon Glyph="&#xE8EC;" />
                     </SelectorBarItem.Icon>
@@ -54,7 +54,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search titles, prompts, folders and IDs" QueryIcon="Find" TextChanged="OnSearchChanged"
-                            ToolTipService.ToolTip="Search History (/)" AutomationProperties.Name="Search History" />
+                            ToolTipService.ToolTip="Search History (Ctrl+F or /)" AutomationProperties.Name="Search History" />
             <!-- The folder filter: a tree of the folders that hold conversations, from the default
                  folder down. A folder's count shows the titles of its conversations on hover. -->
             <DropDownButton x:Name="FolderButton" Grid.Column="1" MinWidth="180" MaxWidth="260" HorizontalContentAlignment="Left" AutomationProperties.Name="Folder">
@@ -151,7 +151,7 @@
                                         <HyperlinkButton Padding="2,2,6,2" Click="OnGroupToggle" ToolTipService.ToolTip="{Binding Tip}">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <FontIcon Glyph="{Binding Chevron}" FontSize="10" />
-                                                <Ellipse Width="10" Height="10" Fill="{Binding Swatch}" Visibility="{Binding SwatchVisibility}" VerticalAlignment="Center" />
+                                                <Border Width="10" Height="10" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource DeckBorderStrongBrush}" Background="{Binding Swatch}" Visibility="{Binding SwatchVisibility}" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Header}" Style="{StaticResource DeckLaneHeaderStyle}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </HyperlinkButton>
@@ -215,7 +215,23 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <TextBlock x:Name="PreviewTitle" Style="{StaticResource DeckSectionTitleStyle}" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" />
+                    <Grid ColumnSpacing="10" Margin="0,0,16,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="PreviewTitle" Style="{StaticResource DeckSectionTitleStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <!-- The conversation's tag, by name and color; choosing it changes the tag. -->
+                        <Button x:Name="PreviewTagChip" Grid.Column="1" Padding="8,2,8,2" MinHeight="26" CornerRadius="4" VerticalAlignment="Center" ToolTipService.ToolTip="Tag">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Border x:Name="PreviewTagSwatch" Width="10" Height="10" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource DeckBorderStrongBrush}" VerticalAlignment="Center" />
+                                <TextBlock x:Name="PreviewTagName" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <MenuFlyout x:Name="PreviewTagMenu" Opening="OnPreviewTagOpening" />
+                            </Button.Flyout>
+                        </Button>
+                    </Grid>
                     <CommandBar Grid.Row="1" DefaultLabelPosition="Right" Background="Transparent" HorizontalAlignment="Left" Margin="-12,0,0,0">
                         <AppBarButton x:Name="ResumeButton" Icon="Play" Label="Resume here" Click="OnResume" />
                         <AppBarButton x:Name="ForkButton" Icon="Copy" Label="Fork a copy" Click="OnFork" ToolTipService.ToolTip="Start a new conversation from a copy of this one" />

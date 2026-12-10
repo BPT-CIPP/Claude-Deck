@@ -161,7 +161,10 @@ public sealed partial class MainWindow
             var script = Update.FindRoot() is { } root ? Path.Combine(root, "Start-ClaudeDeckApp.ps1") : null;
             if (script is null || !File.Exists(script))
             {
-                Toast($"Updated to {result.To}. Close Claude Deck and run Start-ClaudeDeckApp.ps1 -Update to rebuild it.");
+                var launcher = Update.FindRoot() is { } found
+                    ? $"& '{Path.Combine(found, "Start-ClaudeDeckApp.ps1").Replace("'", "''")}' -Update"
+                    : "Start-ClaudeDeckApp.ps1 -Update";
+                Toast($"Updated to {result.To}. Close Claude Deck and run this command to rebuild it.", null, null, launcher);
                 return;
             }
             Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"))

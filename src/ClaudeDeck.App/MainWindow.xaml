@@ -34,7 +34,7 @@
                         </Canvas>
                         <!-- Radius 3 with a 1-wide ring centered on its edge, as in the icon: 7 across, the ring inside. -->
                         <Ellipse x:Name="WaitingDot" Visibility="Collapsed" Width="7" Height="7" Canvas.Left="8.7" Canvas.Top="8.7"
-                                 Fill="#F0B545" Stroke="#141413" StrokeThickness="1" />
+                                 Fill="{ThemeResource DeckLampWaitingBrush}" Stroke="#141413" StrokeThickness="1" />
                     </Canvas>
                 </Viewbox>
             </TitleBar.LeftHeader>

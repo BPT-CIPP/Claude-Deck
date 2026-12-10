@@ -12,7 +12,7 @@ public sealed partial class SettingsPage
     private const int MaxPageSuggestions = 4;
 
     // The sections of a settings file that have a page of their own to go to.
-    private static readonly (string Tag, string Label)[] SearchSections = [("permissions", "Permissions"), ("env", "Environment")];
+    private static readonly (string Tag, string Label)[] SearchSections = [("common", "Common"), ("permissions", "Permissions"), ("env", "Environment"), ("raw", "Raw JSON")];
 
     /// <summary>One suggestion: a setting (Target is its key), a scope or a section (Target is its id or tag).</summary>
     private sealed record SearchHit(string Label, string Kind, string Target)
@@ -23,6 +23,15 @@ public sealed partial class SettingsPage
     private async void OnSearchTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
     {
         if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        // While All settings is open the box is its filter: typing filters at once and the text stays.
+        if (section == "all" && applyAllFilter is not null)
+        {
+            allQuery = sender.Text;
+            applyAllFilter();
+            // The cards are the answer: a suggestion list would cover them, and take a second Esc.
+            sender.ItemsSource = null;
+            return;
+        }
         var query = sender.Text.Trim();
         if (query == "")
         {
@@ -80,6 +89,11 @@ public sealed partial class SettingsPage
         if (e.Key != Windows.System.VirtualKey.Escape || sender is not AutoSuggestBox { Text.Length: > 0 } box || box.IsSuggestionListOpen) return;
         box.Text = "";
         box.ItemsSource = null;
+        if (section == "all" && applyAllFilter is not null)
+        {
+            allQuery = "";
+            applyAllFilter();
+        }
         e.Handled = true;
     }
 
@@ -88,7 +102,8 @@ public sealed partial class SettingsPage
         var hit = args.ChosenSuggestion as SearchHit;
         var text = args.QueryText.Trim();
         if (hit is null && text == "") return;
-        sender.Text = "";
+        // A setting or plain text stays in the box as the All settings filter; pages clear it.
+        sender.Text = hit is null ? text : hit.Kind == "setting" ? hit.Target : "";
         sender.ItemsSource = null;
         switch (hit?.Kind)
         {
@@ -118,14 +133,16 @@ public sealed partial class SettingsPage
             if (!await GoToScope("user")) return;
         }
         // A file that can't be read as JSON only has its raw text to show.
-        if (file?.Kind != "json" || model is null)
+        // Raw JSON is where an unreadable file gets fixed, so it opens either way.
+        if (file?.Kind != "json" || (model is null && tag != "raw"))
         {
-            ShowError("The user settings file can't be read as JSON. Fix it in Raw JSON first.");
+            ShowError("This settings file can't be read as JSON. Fix it in Raw JSON first.");
             return;
         }
         section = tag;
         if (tag == "all")
         {
+            HeaderSearch.Text = query;
             allQuery = query;
             allOnlySet = false;
         }

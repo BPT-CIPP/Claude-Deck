@@ -21,12 +21,12 @@ public sealed class ConversationRow : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    internal ConversationRow(HistoryEntry entry, IReadOnlyDictionary<string, string> folderNames, bool showFolder, bool isChecked, Action<ConversationRow> checkedChanged)
+    internal ConversationRow(HistoryEntry entry, IReadOnlyDictionary<string, string> folderNames, bool showFolder, bool isChecked, Action<ConversationRow> checkedChanged, ElementTheme theme)
     {
         this.isChecked = isChecked;
         this.checkedChanged = checkedChanged;
         Entry = entry;
-        TagBrush = entry.Color is { } color ? Deck.TagBrush(color, Themes.Shown) : null;
+        TagBrush = entry.Color is { } color ? Deck.TagBrush(color, theme) : null;
         var meta = entry.Meta;
         Title = entry.Title ?? meta.Title ?? "Untitled conversation";
         FolderName = entry.Folder is null ? "" : HistoryFolders.NameOf(entry.Folder, folderNames) ?? Path.GetFileName(entry.Folder.TrimEnd('\\', '/'));
@@ -177,6 +177,16 @@ public sealed partial class HistoryPage : UserControl
             Reload();
         };
         Unloaded += (_, _) => Tags.Changed -= OnTagsChanged;
+        // A theme switch: the tag brushes of the rows, groups and chip are drawn again for it.
+        void OnThemeChanged() => ui.TryEnqueue(() => { if (IsLoaded) Show(); });
+        Loaded += (_, _) =>
+        {
+            Themes.Changed -= OnThemeChanged;
+            Themes.Changed += OnThemeChanged;
+        };
+        Unloaded += (_, _) => Themes.Changed -= OnThemeChanged;
+        // Windows itself turning light or dark under Match Windows changes the page's own theme.
+        ActualThemeChanged += (_, _) => { if (IsLoaded) Show(); };
     }
 
     public void FocusSearch() => SearchBox.Focus(FocusState.Keyboard);
@@ -265,8 +275,8 @@ public sealed partial class HistoryPage : UserControl
         ConversationRow? selected = null;
         foreach (var (key, name, color, rows) in grouped)
         {
-            var group = new ConversationGroup(key, name, isFolder: byFolder && key != "", color is null ? null : Deck.TagBrush(color, Themes.Shown));
-            var made = rows.Select(e => new ConversationRow(e, view.FolderNames, showFolder: !byFolder, checkedIds.Contains(e.SessionId), OnRowChecked)).ToList();
+            var group = new ConversationGroup(key, name, isFolder: byFolder && key != "", color is null ? null : Deck.TagBrush(color, ActualTheme));
+            var made = rows.Select(e => new ConversationRow(e, view.FolderNames, showFolder: !byFolder, checkedIds.Contains(e.SessionId), OnRowChecked, ActualTheme)).ToList();
             var holds = made.FirstOrDefault(r => r.Entry.SessionId == selectedId);
             group.Fill(made, collapsed.Contains(key) && holds is null);
             selected ??= holds;
@@ -498,6 +508,13 @@ public sealed partial class HistoryPage : UserControl
     private HistoryEntry? Selected => selectedId is null ? null : view.Sessions.FirstOrDefault(s => s.SessionId == selectedId);
 
     // ---- the preview ---------------------------------------------------------------------------
+    private void OnPreviewTagOpening(object? sender, object e)
+    {
+        PreviewTagMenu.Items.Clear();
+        if (Selected is not { } entry) return;
+        foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), this)) PreviewTagMenu.Items.Add(item);
+    }
+
     private async void ShowPreview()
     {
         var entry = Selected;
@@ -511,6 +528,9 @@ public sealed partial class HistoryPage : UserControl
         var meta = entry.Meta;
         var open = view.Live.Contains(entry.SessionId);
         PreviewTitle.Text = entry.Title ?? meta.Title ?? "Untitled conversation";
+        PreviewTagSwatch.Background = Deck.TagBrush(entry.Color, ActualTheme);
+        PreviewTagName.Text = Tags.NameOf(entry.Color);
+        AutomationProperties.SetName(PreviewTagChip, $"Tag: {Tags.NameOf(entry.Color)}. Choose to change it.");
         ResumeButton.Label = open ? "Go to session" : "Resume here";
 
         Facts.Children.Clear();

@@ -318,7 +318,7 @@ public sealed partial class SessionsView : UserControl
         NameText.Text = row.Title;
         // The tag, by name as well as color. A session started elsewhere has none to show.
         TagChip.Visibility = s.IsExternal ? Visibility.Collapsed : Visibility.Visible;
-        TagSwatch.Fill = Deck.TagBrush(s.Color, ActualTheme);
+        TagSwatch.Background =Deck.TagBrush(s.Color, ActualTheme);
         TagName.Text = Tags.NameOf(s.Color);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TagChip, $"Tag: {Tags.NameOf(s.Color)}. Choose to change it.");
         StatusLine.Text = string.Join(" · ", new[] { row.StatusText, s.Status == "waiting" ? s.WaitingFor : null, s.IsExternal ? "Outside, read-only" : null, row.Since }.Where(t => !string.IsNullOrEmpty(t)));
@@ -361,14 +361,25 @@ public sealed partial class SessionsView : UserControl
     }
 
     // ---- the header's buttons: shown, or in the More menu when they don't fit ------------------------
-    private bool wantEnd, wantRemove, headerNarrow;
+    private bool wantEnd, wantRemove;
 
-    /// <summary>The buttons the session calls for, hidden while the header is too narrow for them (More offers them then).</summary>
+    /// <summary>The header buttons the More menu offers when they are hidden for lack of room.</summary>
+    [Flags]
+    private enum HeaderParts { None = 0, Folder = 1, Changes = 2, EndOrRemove = 4, All = Folder | Changes | EndOrRemove }
+
+    /// <summary>The buttons hidden so far, in the order they go: Open folder, then Changes, then End session or Remove.</summary>
+    private HeaderParts hidden = HeaderParts.None;
+
+    private static readonly HeaderParts[] HideSteps = [HeaderParts.None, HeaderParts.Folder, HeaderParts.Folder | HeaderParts.Changes, HeaderParts.All];
+
+    /// <summary>The buttons the session calls for, minus the ones hidden for lack of room (More offers those).</summary>
     private void ShowHeaderButtons()
     {
-        ChangesButton.Visibility = FolderButton.Visibility = headerNarrow ? Visibility.Collapsed : Visibility.Visible;
-        EndButton.Visibility = wantEnd && !headerNarrow ? Visibility.Visible : Visibility.Collapsed;
-        RemoveButton.Visibility = wantRemove && !headerNarrow ? Visibility.Visible : Visibility.Collapsed;
+        FolderButton.Visibility = hidden.HasFlag(HeaderParts.Folder) ? Visibility.Collapsed : Visibility.Visible;
+        ChangesButton.Visibility = hidden.HasFlag(HeaderParts.Changes) ? Visibility.Collapsed : Visibility.Visible;
+        var end = !hidden.HasFlag(HeaderParts.EndOrRemove);
+        EndButton.Visibility = wantEnd && end ? Visibility.Visible : Visibility.Collapsed;
+        RemoveButton.Visibility = wantRemove && end ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>
@@ -381,12 +392,17 @@ public sealed partial class SessionsView : UserControl
         if (Header.Visibility != Visibility.Visible) return;
         var room = Header.ColumnDefinitions[4].ActualWidth;
         if (room <= 0) return; // not laid out yet; the header's SizeChanged comes after it is
-        var was = headerNarrow;
-        headerNarrow = false;
+        // Each step hides one more button; the first step whose bar fits the room wins.
+        var chosen = HideSteps[^1];
+        foreach (var step in HideSteps)
+        {
+            hidden = step;
+            ShowHeaderButtons();
+            HeaderBar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            if (HeaderBar.DesiredSize.Width <= room) { chosen = step; break; }
+        }
+        hidden = chosen;
         ShowHeaderButtons();
-        HeaderBar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        headerNarrow = HeaderBar.DesiredSize.Width > room;
-        if (headerNarrow || was) ShowHeaderButtons();
     }
 
     private void ShowFacts(SessionView s)
@@ -597,7 +613,7 @@ public sealed partial class SessionsView : UserControl
     {
         MoreMenu.Items.Clear();
         if (Selected is not { } s) return;
-        FillMenu(MoreMenu.Items, s, headerActions: headerNarrow, primary: false);
+        FillMenu(MoreMenu.Items, s, hide: hidden, primary: false);
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
         MoreMenu.Items.Add(Ui.MenuItem(state.DetailsHidden ? "Show details" : "Hide details", ToggleDetails, glyph: ""));
     }
@@ -612,25 +628,28 @@ public sealed partial class SessionsView : UserControl
         Select(row.Id, focus: false);
         if (Selected is not { } s) return null;
         var menu = new MenuFlyout();
-        FillMenu(menu.Items, s, headerActions: true);
+        FillMenu(menu.Items, s, hide: HeaderParts.All);
         return menu;
     });
 
     /// <summary>A session's menu: the header's buttons when asked for (the row menu), then the More menu's items.</summary>
-    private void FillMenu(IList<MenuFlyoutItemBase> items, SessionView s, bool headerActions, bool primary = true)
+    private void FillMenu(IList<MenuFlyoutItemBase> items, SessionView s, HeaderParts hide, bool primary = true)
     {
         var own = !s.IsExternal;
         var running = s.State == "running";
         void Item(string text, Action action, bool enabled = true, string? keys = null, string? whyDisabled = null, string? glyph = null) =>
             items.Add(Ui.MenuItem(text, action, enabled, keys, whyDisabled, glyph));
-        if (headerActions)
+        if (hide != HeaderParts.None)
         {
             if (primary && own && !running && s.SessionId is not null) Item(s.State == "failed" ? "Retry" : "Resume session", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
             if (primary && !own && s.SessionId is not null) Item("Continue here", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
-            if (running) Item("End session", () => _ = EndSelected(), keys: "Ctrl+W", glyph: "\uE711");
-            if (own && !running) Item("Remove from the list", () => OnRemove(this, new RoutedEventArgs()), keys: "Ctrl+W", glyph: "\uE74D");
-            Item("Changes", () => OnChanges(this, new RoutedEventArgs()), s.SessionId is not null, whyDisabled: "Starts once Claude has a conversation.", glyph: "\uE8AB");
-            Item("Open folder", () => OnOpenFolder(this, new RoutedEventArgs()), !string.IsNullOrEmpty(s.Cwd), glyph: "\uE8DA");
+            if (hide.HasFlag(HeaderParts.EndOrRemove))
+            {
+                if (running) Item("End session", () => _ = EndSelected(), keys: "Ctrl+W", glyph: "\uE711");
+                if (own && !running) Item("Remove from the list", () => OnRemove(this, new RoutedEventArgs()), keys: "Ctrl+W", glyph: "\uE74D");
+            }
+            if (hide.HasFlag(HeaderParts.Changes)) Item("Changes", () => OnChanges(this, new RoutedEventArgs()), s.SessionId is not null, whyDisabled: "Starts once Claude has a conversation.", glyph: "\uE8AB");
+            if (hide.HasFlag(HeaderParts.Folder)) Item("Open folder", () => OnOpenFolder(this, new RoutedEventArgs()), !string.IsNullOrEmpty(s.Cwd), glyph: "\uE8DA");
             items.Add(new MenuFlyoutSeparator());
         }
         const string outside = "Outside sessions can't be renamed or tagged.";
@@ -679,20 +698,28 @@ public sealed partial class SessionsView : UserControl
     {
         var why = ClaudeCodeBlock(s);
         var ok = why is null;
+        // WinUI 3 shows no tooltip on a disabled menu item, so the reason is a line of its own above the group.
+        if (!ok) items.Add(Ui.MenuItem($"Claude Code: {why}", () => { }, enabled: false));
 
-        MenuFlyoutSubItem Sub(string text, string choose, IEnumerable<(string Label, string Command)> choices)
+        MenuFlyoutSubItem Sub(string text, string choose, IEnumerable<(string Label, string Command)> choices, IEnumerable<(string Label, string Command)>? more = null)
         {
             var sub = new MenuFlyoutSubItem { Text = text, IsEnabled = ok };
             if (!ok) ToolTipService.SetToolTip(sub, why);
             foreach (var (label, command) in choices) sub.Items.Add(Ui.MenuItem(label, () => SendToClaude(s, command)));
+            if (more is not null && more.Any())
+            {
+                sub.Items.Add(new MenuFlyoutSeparator());
+                foreach (var (label, command) in more) sub.Items.Add(Ui.MenuItem(label, () => SendToClaude(s, command)));
+            }
             sub.Items.Add(new MenuFlyoutSeparator());
             sub.Items.Add(Ui.MenuItem("Choose in Claude Code...", () => SendToClaude(s, choose)));
             return sub;
         }
 
         // The same choices as the New session dialog: the aliases, then the exact versions Claude Code lists.
-        var models = Launch.ModelAliases.Concat(Models.Load().Models.Select(m => m.ResolvedModel).Where(id => id != "" && SafeModelId.IsMatch(id))).Distinct();
-        items.Add(Sub("Model", "/model", models.Select(m => (m, $"/model {m}"))));
+        var aliases = Launch.ModelAliases.ToList();
+        var resolved = Models.Load().Models.Select(m => m.ResolvedModel).Where(id => id != "" && SafeModelId.IsMatch(id)).Except(aliases).Distinct().ToList();
+        items.Add(Sub(string.IsNullOrEmpty(s.Model) ? "Model" : $"Model ({s.Model})", "/model", aliases.Select(m => (m, $"/model {m}")), resolved.Select(m => (m, $"/model {m}"))));
         items.Add(Sub("Effort", "/effort", Launch.Efforts.Select(e => (e, $"/effort {e}")).Append(("auto", "/effort auto"))));
         items.Add(Ui.MenuItem("Plugins...", () => SendToClaude(s, "/plugin"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("MCP servers...", () => SendToClaude(s, "/mcp"), ok, whyDisabled: why));

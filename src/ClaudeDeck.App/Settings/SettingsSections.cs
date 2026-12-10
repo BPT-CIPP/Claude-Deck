@@ -61,6 +61,8 @@ public sealed partial class SettingsPage
     private string? schemaError;
     private readonly List<Action> cardRefresh = [];
     private string allQuery = "";
+    // Re-applies the All settings filter; set while that section is open. The header search box supplies the query.
+    private Action? applyAllFilter;
     private bool allOnlySet;
     private List<EnvRow> envRows = [];
 
@@ -440,18 +442,19 @@ public sealed partial class SettingsPage
     private FrameworkElement AllSettings()
     {
         var panel = new StackPanel { Spacing = 8 };
-        var search = new AutoSuggestBox { PlaceholderText = "Search keys and descriptions", QueryIcon = new SymbolIcon(Symbol.Find), Text = allQuery };
-        AutomationProperties.SetName(search, "Search settings");
+        // The header search box is the one search box: its text is the filter.
+        allQuery = HeaderSearch.Text;
         var onlySet = new CheckBox { Content = "Only show set", IsChecked = allOnlySet, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(onlySet, "Only the settings this file sets");
         var count = Ui.Text("", "DeckCaptionStyle", wrap: false);
         count.VerticalAlignment = VerticalAlignment.Center;
-        var filters = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition { MaxWidth = 460 }, new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto } } };
-        filters.Children.Add(search);
-        Grid.SetColumn(onlySet, 1);
+        var clear = new HyperlinkButton { Content = "Clear filter", VerticalAlignment = VerticalAlignment.Center, Visibility = Shown(allQuery != "") };
+        var filters = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { Width = GridLength.Auto } } };
         filters.Children.Add(onlySet);
-        Grid.SetColumn(count, 2);
+        Grid.SetColumn(count, 1);
         filters.Children.Add(count);
+        Grid.SetColumn(clear, 2);
+        filters.Children.Add(clear);
         panel.Children.Add(filters);
         if (schema is null) panel.Children.Add(Note(schemaError ?? "The settings schema is still being read."));
 
@@ -486,7 +489,8 @@ public sealed partial class SettingsPage
 
         void Filter()
         {
-            var query = search.Text.Trim();
+            var query = allQuery.Trim();
+            clear.Visibility = Shown(allQuery != "");
             bool Matches(string key, string description) =>
                 (!allOnlySet || model?.ContainsKey(key) == true) &&
                 (query == "" || key.Contains(query, StringComparison.OrdinalIgnoreCase) || description.Contains(query, StringComparison.OrdinalIgnoreCase));
@@ -510,9 +514,12 @@ public sealed partial class SettingsPage
             count.Text = shown == total ? $"{total:N0} settings" : $"{shown:N0} of {total:N0} settings";
             none.Visibility = Shown(shown == 0);
         }
-        search.TextChanged += (_, _) =>
+        applyAllFilter = Filter;
+        clear.Click += (_, _) =>
         {
-            allQuery = search.Text;
+            HeaderSearch.Text = "";
+            HeaderSearch.ItemsSource = null;
+            allQuery = "";
             Filter();
         };
         onlySet.Click += (_, _) =>

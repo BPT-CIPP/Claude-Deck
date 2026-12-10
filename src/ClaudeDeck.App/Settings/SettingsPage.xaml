@@ -33,7 +33,7 @@
             <!-- Finds a setting for the All settings section, or a page of this view. -->
             <AutoSuggestBox x:Name="HeaderSearch" Grid.Column="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" PlaceholderText="Search settings" QueryIcon="Find"
                             TextChanged="OnSearchTextChanged" QuerySubmitted="OnSearchSubmitted" KeyDown="OnSearchKeyDown" AutomationProperties.Name="Search Claude Code settings"
-                            ToolTipService.ToolTip="Search settings (/)" />
+                            ToolTipService.ToolTip="Search settings (Ctrl+F or /)" />
         </Grid>
 
         <!-- The scope rail: which file (or which list of extensions) is open. -->
