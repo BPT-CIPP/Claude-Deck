@@ -6,6 +6,23 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.2.0] - 2026-12-10
+
+### Added
+- **Claude Code's controls in the session's More menu:** **Model** and **Effort** set the model or
+  effort level with one pick (`/model`, `/effort`), and **Plugins...**, **MCP servers...** and
+  **Config...** open Claude Code's own screens. They type the command into the session's Claude
+  Code, so they're offered while it's idle; a draft you had started is cleared first and comes back
+  with **Up**.
+- **Copy command** on update errors that suggest a command (for example a copy on another branch
+  than main): the command shows on its own line, and the message stays until you close it.
+- `docs/BROWSER-FEATURES.md`: every feature the browser version had, and where the app stands on
+  each, for choosing what to bring over next.
+
+### Changed
+- **One More menu.** The session header no longer shows a second "..." menu beside More; in a
+  narrow window its buttons move into More itself.
+
 ## [2.1.0] - 2026-12-10
 
 ### Added
@@ -839,6 +856,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.2.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.0...v2.0.1

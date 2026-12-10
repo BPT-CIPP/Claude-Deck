@@ -729,6 +729,25 @@ that `uuid`, and leaves the original file untouched. To go back to before a mess
 entry's `parentUuid` (the entry before it); `null` means it was the first, so start a new
 conversation. Probed: the fork's prompts were the ones before the chosen message plus the new one.
 
+## Slash commands and keys typed into a session (2.1.341)
+
+⚠️ Inferred from Claude Code's documentation (code.claude.com/docs/en/commands, /interactive-mode and
+/model-config, read 2026-12-10); the command names were checked against the installed `claude.exe`
+2.1.341. Behavior was not probed in a live session.
+
+- Forms: `/model [model]` (an alias or a model id; with no argument it opens the picker),
+  `/effort [low|medium|high|xhigh|max|auto]` (no argument opens the picker), `/mcp`, `/plugin`,
+  `/config`.
+- A command sent while Claude is responding is queued until the turn ends.
+- Ctrl+C with nothing running clears the prompt input, and Up brings the cleared draft back (2.1.288
+  and later). A second press exits Claude Code.
+- Esc Esc on an empty prompt opens the rewind menu. Ctrl+S stashes the prompt, and on an empty prompt
+  restores an old stash.
+
+Claude Deck types these only from the session's Claude Code menu items (More menu and row menu), for
+its own running sessions that are idle: one Ctrl+C, then about 150 ms later the command and Enter
+(`SessionsView.SendToClaude`). It never sends Esc or Ctrl+S that way.
+
 ## Prompt history
 
 ✅ `~/.claude/history.jsonl` is what the terminal's ↑ and Ctrl+R read: one line per prompt, oldest

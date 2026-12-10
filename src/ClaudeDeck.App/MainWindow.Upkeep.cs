@@ -134,9 +134,9 @@ public sealed partial class MainWindow
                     var installed = await Task.Run(() => Update.InstallTool(tool));
                     Toast($"{installed.Label} is installed. Check for updates again.");
                 }
-                catch (UserError failed) { Toast(failed.Message); }
+                catch (UserError failed) { ShowError(failed); }
             }
-            else Toast(error.Message);
+            else ShowError(error);
         }
         catch (Exception ex)
         {
@@ -171,6 +171,6 @@ public sealed partial class MainWindow
             });
             Close();
         }
-        catch (UserError error) { Toast(error.Message); }
+        catch (UserError error) { ShowError(error); }
     }
 }

@@ -56,12 +56,16 @@ public sealed partial class SessionsView : UserControl
         terminal = new TerminalPane(Deck.Terminals);
         TerminalHost.Child = terminal;
         terminal.Shortcut += key => Shortcut?.Invoke(key);
+        // The person typing in the terminal takes over from whatever dialog a menu command opened.
+        terminal.UserInput += id => pickerOpen.Remove(id);
         terminal.TerminalFocusChanged += focused =>
         {
             terminalFocused = focused;
             // Whose keys these are: Claude Code's while the bar is lit, the window's otherwise.
             ShowFocusBar();
         };
+
+        Header.SizeChanged += (_, _) => UpdateHeaderFit();
 
         LaneSource.Source = lanes;
         List.ItemsSource = LaneSource.View;
@@ -110,6 +114,8 @@ public sealed partial class SessionsView : UserControl
     private void Sync(IReadOnlyList<SessionView> latest)
     {
         sessions = latest;
+        // A dialog opened by a command is over once the session leaves idle or ends.
+        pickerOpen.RemoveWhere(id => sessions.FirstOrDefault(x => x.Id == id) is not { State: "running", Status: "idle" });
         var theme = ActualTheme;
         var wide = !state.RailCollapsed;
         var filter = FilterBox.Text.Trim();
@@ -324,8 +330,9 @@ public sealed partial class SessionsView : UserControl
         ChangesButton.IsEnabled = s.SessionId is not null;
         ToolTipService.SetToolTip(ChangesButton, s.SessionId is null ? "Starts once Claude has a conversation." : "The files this session changed, turn by turn");
         ToolTipService.SetToolTip(PrimaryButton, s.IsExternal ? "End it where it runs and carry the conversation on in this window" : null);
-        EndButton.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-        RemoveButton.Visibility = !running && !s.IsExternal ? Visibility.Visible : Visibility.Collapsed;
+        wantEnd = running;
+        wantRemove = !running && !s.IsExternal;
+        ShowHeaderButtons();
         FolderButton.IsEnabled = !string.IsNullOrEmpty(s.Cwd);
         FactsRow.Visibility = state.DetailsHidden ? Visibility.Collapsed : Visibility.Visible;
         ShowFacts(s);
@@ -349,6 +356,37 @@ public sealed partial class SessionsView : UserControl
         Strip.Message = message;
         Strip.Severity = severity;
         Strip.IsOpen = message != "";
+        // The names and status above changed the room the bar has; check once the layout has settled.
+        DispatcherQueue.TryEnqueue(UpdateHeaderFit);
+    }
+
+    // ---- the header's buttons: shown, or in the More menu when they don't fit ------------------------
+    private bool wantEnd, wantRemove, headerNarrow;
+
+    /// <summary>The buttons the session calls for, hidden while the header is too narrow for them (More offers them then).</summary>
+    private void ShowHeaderButtons()
+    {
+        ChangesButton.Visibility = FolderButton.Visibility = headerNarrow ? Visibility.Collapsed : Visibility.Visible;
+        EndButton.Visibility = wantEnd && !headerNarrow ? Visibility.Visible : Visibility.Collapsed;
+        RemoveButton.Visibility = wantRemove && !headerNarrow ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// Compares the room the command bar's column has with the width its buttons need, measured with
+    /// all of them shown. The column is the leftover of the header and does not depend on the bar's
+    /// own content, so the answer is the same on every pass and the buttons cannot flip back and forth.
+    /// </summary>
+    private void UpdateHeaderFit()
+    {
+        if (Header.Visibility != Visibility.Visible) return;
+        var room = Header.ColumnDefinitions[4].ActualWidth;
+        if (room <= 0) return; // not laid out yet; the header's SizeChanged comes after it is
+        var was = headerNarrow;
+        headerNarrow = false;
+        ShowHeaderButtons();
+        HeaderBar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        headerNarrow = HeaderBar.DesiredSize.Width > room;
+        if (headerNarrow || was) ShowHeaderButtons();
     }
 
     private void ShowFacts(SessionView s)
@@ -551,12 +589,15 @@ public sealed partial class SessionsView : UserControl
         ShowSelected();
     }
 
-    /// <summary>The More menu: the session's items, then the details strip under the header, shown or hidden.</summary>
+    /// <summary>
+    /// The More menu: the header's buttons when they don't fit, the session's items, then the details
+    /// strip under the header, shown or hidden. (The main button stays in the header, so it isn't repeated.)
+    /// </summary>
     private void OnMoreOpening(object? sender, object e)
     {
         MoreMenu.Items.Clear();
         if (Selected is not { } s) return;
-        FillMenu(MoreMenu.Items, s, headerActions: false);
+        FillMenu(MoreMenu.Items, s, headerActions: headerNarrow, primary: false);
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
         MoreMenu.Items.Add(Ui.MenuItem(state.DetailsHidden ? "Show details" : "Hide details", ToggleDetails, glyph: ""));
     }
@@ -576,7 +617,7 @@ public sealed partial class SessionsView : UserControl
     });
 
     /// <summary>A session's menu: the header's buttons when asked for (the row menu), then the More menu's items.</summary>
-    private void FillMenu(IList<MenuFlyoutItemBase> items, SessionView s, bool headerActions)
+    private void FillMenu(IList<MenuFlyoutItemBase> items, SessionView s, bool headerActions, bool primary = true)
     {
         var own = !s.IsExternal;
         var running = s.State == "running";
@@ -584,8 +625,8 @@ public sealed partial class SessionsView : UserControl
             items.Add(Ui.MenuItem(text, action, enabled, keys, whyDisabled, glyph));
         if (headerActions)
         {
-            if (own && !running && s.SessionId is not null) Item(s.State == "failed" ? "Retry" : "Resume session", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
-            if (!own && s.SessionId is not null) Item("Continue here", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
+            if (primary && own && !running && s.SessionId is not null) Item(s.State == "failed" ? "Retry" : "Resume session", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
+            if (primary && !own && s.SessionId is not null) Item("Continue here", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
             if (running) Item("End session", () => _ = EndSelected(), keys: "Ctrl+W", glyph: "\uE711");
             if (own && !running) Item("Remove from the list", () => OnRemove(this, new RoutedEventArgs()), keys: "Ctrl+W", glyph: "\uE74D");
             Item("Changes", () => OnChanges(this, new RoutedEventArgs()), s.SessionId is not null, whyDisabled: "Starts once Claude has a conversation.", glyph: "\uE8AB");
@@ -601,12 +642,105 @@ public sealed partial class SessionsView : UserControl
         items.Add(new MenuFlyoutSeparator());
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(s.SessionId!)), s.SessionId is not null);
         Item("Copy session ID", () => Deck.Copy(s.SessionId!), s.SessionId is not null);
+        items.Add(new MenuFlyoutSeparator());
+        AddClaudeCodeItems(items, s);
         var ended = sessions.Count(x => !x.IsExternal && x.State != "running");
         if (ended > 0)
         {
             items.Add(new MenuFlyoutSeparator());
             Item($"Clear all ended ({ended})", () => _ = ClearEnded());
         }
+    }
+
+    // ---- Claude Code's own controls, typed into the session --------------------------------------
+    /// <summary>Why Claude Code's slash commands can't be typed into this session right now, or null when they can.</summary>
+    private string? ClaudeCodeBlock(SessionView s) =>
+        s.IsExternal ? "Only for sessions running in Claude Deck."
+        : s.State != "running" ? "Resume the session first."
+        : s.Status != "idle" ? "Claude Code takes these while it's idle."
+        : sending.Contains(s.Id) ? "A command is being sent to this session."
+        : pickerOpen.Contains(s.Id) ? "Finish in Claude Code's open dialog first, then try again."
+        : null;
+
+    /// <summary>Sessions with a command being typed in right now, so two can never interleave.</summary>
+    private readonly HashSet<string> sending = [];
+
+    /// <summary>Sessions where a command opened a dialog in Claude Code; the items wait until the person types in the terminal or the session's status changes.</summary>
+    private readonly HashSet<string> pickerOpen = [];
+
+    /// <summary>The commands that open a dialog (or a picker, without an argument) in Claude Code.</summary>
+    private static readonly string[] PickerCommands = ["/plugin", "/mcp", "/config", "/model", "/effort"];
+
+    /// <summary>A model id that is safe to type after "/model ": letters, digits and . _ : / - [ ] only.</summary>
+    private static readonly System.Text.RegularExpressions.Regex SafeModelId = new(@"^[A-Za-z0-9][A-Za-z0-9._:/\-\[\]]*$");
+
+    /// <summary>The Model, Effort, Plugins, MCP servers and Config items. Each types a slash command into the session's Claude Code.</summary>
+    private void AddClaudeCodeItems(IList<MenuFlyoutItemBase> items, SessionView s)
+    {
+        var why = ClaudeCodeBlock(s);
+        var ok = why is null;
+
+        MenuFlyoutSubItem Sub(string text, string choose, IEnumerable<(string Label, string Command)> choices)
+        {
+            var sub = new MenuFlyoutSubItem { Text = text, IsEnabled = ok };
+            if (!ok) ToolTipService.SetToolTip(sub, why);
+            foreach (var (label, command) in choices) sub.Items.Add(Ui.MenuItem(label, () => SendToClaude(s, command)));
+            sub.Items.Add(new MenuFlyoutSeparator());
+            sub.Items.Add(Ui.MenuItem("Choose in Claude Code...", () => SendToClaude(s, choose)));
+            return sub;
+        }
+
+        // The same choices as the New session dialog: the aliases, then the exact versions Claude Code lists.
+        var models = Launch.ModelAliases.Concat(Models.Load().Models.Select(m => m.ResolvedModel).Where(id => id != "" && SafeModelId.IsMatch(id))).Distinct();
+        items.Add(Sub("Model", "/model", models.Select(m => (m, $"/model {m}"))));
+        items.Add(Sub("Effort", "/effort", Launch.Efforts.Select(e => (e, $"/effort {e}")).Append(("auto", "/effort auto"))));
+        items.Add(Ui.MenuItem("Plugins...", () => SendToClaude(s, "/plugin"), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("MCP servers...", () => SendToClaude(s, "/mcp"), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("Config...", () => SendToClaude(s, "/config"), ok, whyDisabled: why));
+    }
+
+    /// <summary>
+    /// Types a slash command into the session's Claude Code, which is the one place the rules for that live.
+    /// Only while the session runs here and sits idle (a command sent mid-turn waits for the turn to end).
+    /// One Ctrl+C first: with nothing running it clears the prompt box, and the cleared draft comes back
+    /// with Up; a second press would exit. Never Esc (Esc Esc on an empty prompt opens the rewind menu)
+    /// and never Ctrl+S (it restores an old stash).
+    /// </summary>
+    private async void SendToClaude(SessionView s, string command)
+    {
+        void Refuse(string message)
+        {
+            ErrorBar.Message = message;
+            ErrorBar.IsOpen = true;
+        }
+        if (command.Any(char.IsControl)) { Refuse("That command has characters that can't be typed into Claude Code."); return; }
+        var now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? s; // it may have changed since the menu opened
+        if (ClaudeCodeBlock(now) is { } why) { Refuse(why); return; }
+        sending.Add(s.Id);
+        try
+        {
+            ErrorBar.IsOpen = false;
+            Deck.Terminals.Write(s.Id, "\u0003");
+            await Task.Delay(150);
+            // The session may have gone busy, asked for a permission or ended while the delay ran.
+            now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? now;
+            sending.Remove(s.Id);
+            if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return; }
+            sending.Add(s.Id);
+            Deck.Terminals.Write(s.Id, command + "\r");
+            if (PickerCommands.Contains(command)) pickerOpen.Add(s.Id);
+        }
+        catch (UserError error)
+        {
+            Refuse(error.Message);
+            return;
+        }
+        finally
+        {
+            sending.Remove(s.Id);
+        }
+        // After the menu has closed, which would otherwise hand the keyboard back to its button.
+        if (Selected?.Id == s.Id) FocusSurface();
     }
 
     private void OnTagMenuOpening(object? sender, object e)

@@ -30,6 +30,9 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
     /// </summary>
     public event Action<string>? Shortcut;
 
+    /// <summary>The person typed or pasted into this session's terminal (its id); mouse and focus reports don't count.</summary>
+    public event Action<string>? UserInput;
+
     /// <summary>The terminal took or gave up the keyboard.</summary>
     public event Action<bool>? TerminalFocusChanged;
 
@@ -129,8 +132,15 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
                     Attach();
                     break;
                 case "input" when id is not null:
-                    terms.Write(id, message["d"]!.GetValue<string>(), message["binary"]?.GetValue<bool>() ?? false);
+                {
+                    var data = message["d"]!.GetValue<string>();
+                    var binary = message["binary"]?.GetValue<bool>() ?? false;
+                    terms.Write(id, data, binary);
+                    // Mouse reports ("ESC [ <" and "ESC [ M") and focus reports ("ESC [ I", "ESC [ O") aren't typing.
+                    if (!binary && !data.StartsWith("\u001b[<", StringComparison.Ordinal) && !data.StartsWith("\u001b[M", StringComparison.Ordinal)
+                        && data != "\u001b[I" && data != "\u001b[O") UserInput?.Invoke(id);
                     break;
+                }
                 case "resize" when id is not null:
                     terms.Resize(id, message["cols"]!.GetValue<int>(), message["rows"]!.GetValue<int>());
                     break;

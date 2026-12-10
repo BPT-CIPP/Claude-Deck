@@ -392,13 +392,32 @@ public sealed partial class MainWindow : Window
         if (fromTerminal && view == "sessions") sessions.FocusSurface();
     }
 
-    /// <summary>A passing notice, bottom right: at most three at once, gone by themselves after a few seconds.</summary>
-    public void Toast(string message, string? action = null, Action? run = null)
+    /// <summary>
+    /// A passing notice, bottom right: at most three at once, gone by themselves after a few seconds.
+    /// With a command, the notice shows it on its own line with a Copy command button and stays until closed.
+    /// </summary>
+    public void Toast(string message, string? action = null, Action? run = null) => Toast(message, action, run, null);
+
+    private void Toast(string message, string? action, Action? run, string? command)
     {
         var bar = new InfoBar { Message = message, IsOpen = true, IsClosable = true, Severity = InfoBarSeverity.Informational, Background = Themes.Brush("DeckSurfaceElevatedBrush") };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(bar, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
         void Remove() => Toasts.Children.Remove(bar);
-        if (action is not null && run is not null)
+        if (!string.IsNullOrEmpty(command))
+        {
+            var text = Ui.Text(command, "DeckCodeStyle");
+            text.IsTextSelectionEnabled = true;
+            bar.Content = text;
+            bar.Tag = command;
+            Button? copy = null;
+            copy = Ui.Button("Copy command", () =>
+            {
+                Deck.Copy(command);
+                copy!.Content = "Copied";
+            });
+            bar.ActionButton = copy;
+        }
+        else if (action is not null && run is not null)
         {
             var button = new Button { Content = action };
             button.Click += (_, _) =>
@@ -409,8 +428,11 @@ public sealed partial class MainWindow : Window
             bar.ActionButton = button;
         }
         bar.Closed += (_, _) => Remove();
-        while (Toasts.Children.Count >= 3) Toasts.Children.RemoveAt(0);
+        // Over three, the oldest passing notice goes first; a notice with a command stays until closed.
+        while (Toasts.Children.Count >= 3)
+            Toasts.Children.Remove(Toasts.Children.FirstOrDefault(t => t is not FrameworkElement { Tag: string }) ?? Toasts.Children[0]);
         Toasts.Children.Add(bar);
+        if (!string.IsNullOrEmpty(command)) return;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(action is null ? 5 : 10) };
         timer.Tick += (_, _) =>
         {
@@ -418,6 +440,23 @@ public sealed partial class MainWindow : Window
             Remove();
         };
         timer.Start();
+    }
+
+    /// <summary>
+    /// Shows an error's message as a notice. When the error carries a command to run by hand, the
+    /// command moves to its own line with a Copy command button, and the notice stays until closed.
+    /// </summary>
+    public void ShowError(UserError error)
+    {
+        var command = Update.Command(error);
+        if (string.IsNullOrEmpty(command))
+        {
+            Toast(error.Message);
+            return;
+        }
+        // The message may end with the command (the update refusals do); it is shown on its own line instead.
+        var message = error.Message.EndsWith(command, StringComparison.Ordinal) ? error.Message[..^command.Length].TrimEnd() : error.Message;
+        Toast(message, null, null, command);
     }
 
     // ---- theme, billing ------------------------------------------------------------------------
