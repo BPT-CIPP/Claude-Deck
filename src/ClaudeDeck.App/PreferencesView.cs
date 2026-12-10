@@ -21,6 +21,8 @@ internal sealed class PreferencesView : UserControl
     public event Action? TakeTour;
     /// <summary>"Allow API billing" was turned on or off.</summary>
     public event Action? BillingChanged;
+    /// <summary>"Animate the mascot" was turned on or off.</summary>
+    public event Action? MascotMotionChanged;
 
     /// <summary>The Claude Code section's extra rows (version, update), set by what knows them.</summary>
     public Func<IEnumerable<FrameworkElement>>? ClaudeRows { get; set; }
@@ -119,6 +121,7 @@ internal sealed class PreferencesView : UserControl
         appearance.Add(Ui.Row("Text font", "Lists, labels and reading text.", Font(prefs, "fontText", Prefs.Fonts)));
         appearance.Add(Ui.Row("Heading font", "Titles and the small headings above groups.", Font(prefs, "fontLabels", Prefs.Fonts)));
         appearance.Add(Ui.Row("Code font", "The terminal, paths, commands and diffs. Fixed-width fonts only.", Font(prefs, "fontCode", Prefs.CodeFonts)));
+        appearance.Add(Ui.Row("Animate the mascot", "While a session works, the mascot in the title bar and on the taskbar sweats, its drops changing sides every second. Off, they hold still.", Toggle(prefs, "animateMascot", () => MascotMotionChanged?.Invoke())));
         page.Children.Add(Ui.Section("Appearance", [.. appearance]));
 
         // ---- Sessions list ----

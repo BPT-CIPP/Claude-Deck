@@ -51,6 +51,15 @@ public class PrefsTests
     }
 
     [Fact]
+    public void The_mascot_animates_by_default_and_can_be_held_still()
+    {
+        Assert.True(Prefs.Load().Flag("animateMascot"));
+        Assert.False(Prefs.Save(new() { ["animateMascot"] = false }).Flag("animateMascot"));
+        Assert.Contains("wrong type", Refusal(new() { ["animateMascot"] = "on" }));
+        Prefs.Save(new() { ["animateMascot"] = true });
+    }
+
+    [Fact]
     public void Clearing_ended_sessions_is_on_after_14_days_within_1_to_365()
     {
         Assert.Equal((true, 14), (Prefs.Load().Flag("clearEnded"), Prefs.Load().Number("clearEndedDays")));

@@ -155,7 +155,7 @@ Shift+Tab, Esc Esc and the rest work as in its terminal. Take the guided tour ag
 | **Plan usage** | Your 5-hour limit at a glance, and the weekly limits a click away: the same numbers as `/usage` in Claude Code. |
 | **Notifications** | A Windows notification (and optional sound) when a session needs you or finishes. The mascot on the taskbar button and in the title bar sweats while a session works and gets an amber dot when one needs you. |
 | **Search** | **Ctrl+K**: jump to a session, open a conversation or run a command. |
-| **Preferences** | Six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude), text, heading and code fonts, your default folder, notifications, and start with Windows. |
+| **Preferences** | Six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude), text, heading and code fonts, whether the mascot animates, your default folder, notifications, and start with Windows. |
 
 ## Keyboard shortcuts
 

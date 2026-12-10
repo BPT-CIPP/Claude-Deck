@@ -74,6 +74,7 @@ public sealed partial class MainWindow : Window
         settings.UnsavedChanged += unsaved => SettingsBadge.Visibility = unsaved ? Visibility.Visible : Visibility.Collapsed;
         BillingBar.ActionButton = Ui.Button("Open Billing preferences", () => Show("preferences"));
         preferences.BillingChanged += () => _ = CheckBilling();
+        preferences.MascotMotionChanged += attention.MotionChanged;
         var changes = new ChangesViews.ChangesPage();
         pages["changes"] = changes;
         ChangesWanted += (id, title, backTo) =>
