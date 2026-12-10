@@ -129,7 +129,7 @@ public static partial class Update
         {
             if (string.IsNullOrEmpty(ghPath))
                 return Missing("gh", "GitHub asked for a sign-in before it would hand over Claude Deck (the repository isn't public to you), and Claude Deck signs in through the GitHub CLI, which isn't installed. Install it, sign in with gh auth login, then check again.");
-            var error = new UserError("GitHub asked for a sign-in before it would hand over Claude Deck (the repository isn't public to you), and the GitHub CLI isn't signed in to an account that can see it. Sign in by running gh auth login in PowerShell, then check again.");
+            var error = new UserError("GitHub asked for a sign-in before it would hand over Claude Deck (the repository isn't public to you), and the GitHub CLI isn't signed in to an account that can see it. Check again after you sign in by running this in PowerShell: gh auth login");
             error.Data["command"] = "gh auth login";
             return error;
         }

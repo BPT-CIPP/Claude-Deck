@@ -28,6 +28,13 @@ ClaudeDeck.exe (one process, one window)
   reset, data, live, exit and the theme the other).
 - **Sessions started elsewhere** (Claude Code in any other terminal) are listed from their own
   status records, shown as a read-only transcript, and can be ended or continued in the window.
+- **The More menu's Claude Code items** (Model, Effort, Plugins, MCP servers, Config; also in a
+  row's right-click menu) type the matching slash command into an idle session of the window's own
+  (`SessionsView.SendToClaude`). The header's buttons move into the same menu when the header is
+  too narrow for them. After Plugins, MCP servers, Config or a bare Model or Effort opens a dialog in
+  Claude Code, the items wait until the person types in the terminal or the status changes.
+- **Update errors that suggest a command** (`MainWindow.ShowError`) show it on its own line with a
+  Copy command button, and the notice stays until closed.
 - **One Claude Deck per data folder** (`Program.cs`): its sessions are its child processes and it
   keeps their list, so a second copy hands over to the first and leaves.
 
