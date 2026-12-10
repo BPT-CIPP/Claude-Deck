@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.UI;
@@ -82,6 +83,32 @@ internal static class Deck
             if (dictionary.ThemeDictionaries.TryGetValue(name, out var themed) && themed is ResourceDictionary colors && colors.TryGetValue(key, out var brush)) return (Brush)brush;
         }
         return (Brush)Application.Current.Resources[key];
+    }
+
+    /// <summary>"rose" as it is shown: "Rose".</summary>
+    public static string TagName(string color) => color == "" ? "No tag" : char.ToUpperInvariant(color[0]) + color[1..];
+
+    /// <summary>
+    /// The seven tag colors as menu items, each with a swatch of its color, the current one checked.
+    /// With <paramref name="none"/>, an item to take the tag away comes last.
+    /// </summary>
+    public static IEnumerable<MenuFlyoutItemBase> TagItems(string? current, ElementTheme theme, Action<string> pick, bool none = false)
+    {
+        foreach (var color in Launch.Colors)
+        {
+            var item = new RadioMenuFlyoutItem
+            {
+                Text = TagName(color), GroupName = "tag", IsChecked = current == color,
+                Icon = new FontIcon { Glyph = "", Foreground = TagBrush(color, theme) },
+            };
+            item.Click += (_, _) => pick(color);
+            yield return item;
+        }
+        if (!none) yield break;
+        yield return new MenuFlyoutSeparator();
+        var clear = new MenuFlyoutItem { Text = "No tag" };
+        clear.Click += (_, _) => pick("");
+        yield return clear;
     }
 
     public static Brush TagBrush(string color, ElementTheme theme)

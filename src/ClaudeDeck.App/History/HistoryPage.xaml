@@ -25,10 +25,23 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="History" Style="{StaticResource DeckPageTitleStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+            <!-- How the list is grouped: by folder, by day (newest first), or by tag color. -->
             <SelectorBar x:Name="Modes" Grid.Column="2" VerticalAlignment="Center" SelectionChanged="OnModeChanged">
-                <SelectorBarItem Text="Folders" Tag="folders" IsSelected="True" />
-                <SelectorBarItem Text="List" Tag="list" />
-                <SelectorBarItem Text="Reorganize" Tag="reorganize" />
+                <SelectorBarItem Tag="folders" IsSelected="True" ToolTipService.ToolTip="By folder" AutomationProperties.Name="By folder">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE8B7;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem Tag="list" ToolTipService.ToolTip="By date, newest first" AutomationProperties.Name="By date">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE823;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
+                <SelectorBarItem Tag="tags" ToolTipService.ToolTip="By tag color" AutomationProperties.Name="By tag color">
+                    <SelectorBarItem.Icon>
+                        <FontIcon Glyph="&#xE8EC;" />
+                    </SelectorBarItem.Icon>
+                </SelectorBarItem>
             </SelectorBar>
         </Grid>
 
@@ -56,15 +69,27 @@
             </Button>
         </Grid>
 
-        <!-- Reorganize: check conversations, then move or delete them together. -->
-        <CommandBar x:Name="BulkBar" Grid.Row="2" Visibility="Collapsed" DefaultLabelPosition="Right" HorizontalAlignment="Left" Margin="16,0,0,4" Background="Transparent">
-            <AppBarButton x:Name="BulkMove" Icon="MoveToFolder" Label="Move to folder..." Click="OnBulkMove" />
-            <AppBarButton x:Name="BulkPutBack" Icon="Undo" Label="Put back" Click="OnBulkPutBack" />
-            <AppBarButton x:Name="BulkDelete" Icon="Delete" Label="Delete" Click="OnBulkDelete" />
-            <AppBarSeparator />
-            <AppBarButton Icon="NewFolder" Label="Add subfolder..." Click="OnAddSubfolder" />
-            <AppBarButton Icon="Remove" Label="Delete an empty folder..." Click="OnRecycleFolder" />
-        </CommandBar>
+        <!-- What to do with the checked conversations, together. -->
+        <Grid Grid.Row="2" Padding="24,0,16,4" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="CheckedText" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" MinWidth="110" />
+            <CommandBar x:Name="BulkBar" Grid.Column="1" DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent">
+                <AppBarButton x:Name="BulkMove" Icon="MoveToFolder" Label="Move to folder..." Click="OnBulkMove" />
+                <AppBarButton x:Name="BulkPutBack" Icon="Undo" Label="Put back" Click="OnBulkPutBack" ToolTipService.ToolTip="File them back under the folder they were started in" />
+                <AppBarButton x:Name="BulkTag" Icon="Tag" Label="Tag color">
+                    <AppBarButton.Flyout>
+                        <MenuFlyout x:Name="BulkTagMenu" Opening="OnBulkTagOpening" />
+                    </AppBarButton.Flyout>
+                </AppBarButton>
+                <AppBarButton x:Name="BulkDelete" Icon="Delete" Label="Delete" Click="OnBulkDelete" />
+                <AppBarSeparator />
+                <AppBarButton x:Name="CheckAll" Icon="SelectAll" Label="Check all shown" Click="OnCheckAll" />
+                <AppBarButton x:Name="CheckNone" Icon="ClearSelection" Label="Clear" Click="OnCheckNone" ToolTipService.ToolTip="Uncheck every conversation" />
+            </CommandBar>
+        </Grid>
 
         <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
@@ -94,6 +119,7 @@
                                         <HyperlinkButton Padding="2,2,6,2" Click="OnGroupToggle" ToolTipService.ToolTip="{Binding Tip}">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <FontIcon Glyph="{Binding Chevron}" FontSize="10" />
+                                                <Ellipse Width="10" Height="10" Fill="{Binding Swatch}" Visibility="{Binding SwatchVisibility}" VerticalAlignment="Center" />
                                                 <TextBlock Text="{Binding Header}" Style="{StaticResource DeckLaneHeaderStyle}" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                         </HyperlinkButton>
@@ -109,16 +135,28 @@
                         <DataTemplate x:DataType="local:ConversationRow">
                             <Grid Height="52" ColumnSpacing="8" AutomationProperties.Name="{x:Bind Narration}">
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="5" />
+                                    <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Text="{x:Bind Title}" Style="{StaticResource DeckBodyStrongStyle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Bottom" />
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Detail}" Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                                <!-- Checked conversations are moved, tagged or deleted together. -->
+                                <CheckBox IsChecked="{x:Bind IsChecked, Mode=TwoWay}" MinWidth="0" Padding="0" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{x:Bind CheckName}" />
+                                <Rectangle Grid.Column="1" Width="5" Height="38" RadiusX="2.5" RadiusY="2.5" VerticalAlignment="Center"
+                                           Fill="{x:Bind TagBrush}" Visibility="{x:Bind TagVisibility}" />
+                                <Grid Grid.Column="2" ColumnSpacing="8" VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="{x:Bind Title}" Style="{StaticResource DeckBodyStrongStyle}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Grid.Column="1" Text="{x:Bind When}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind Detail}" Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                                </Grid>
                             </Grid>
                         </DataTemplate>
                     </ListView.ItemTemplate>

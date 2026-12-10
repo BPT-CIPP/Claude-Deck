@@ -12,11 +12,19 @@ namespace ClaudeDeck.App.HistoryViews;
 public sealed record PreviewLine(string Label, string Body, FontFamily Font, double Size);
 
 /// <summary>A past conversation as a row of the list.</summary>
-public sealed class ConversationRow
+public sealed class ConversationRow : INotifyPropertyChanged
 {
-    internal ConversationRow(HistoryEntry entry, IReadOnlyDictionary<string, string> folderNames, bool showFolder)
+    private readonly Action<ConversationRow> checkedChanged;
+    private bool isChecked;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    internal ConversationRow(HistoryEntry entry, IReadOnlyDictionary<string, string> folderNames, bool showFolder, bool isChecked, Action<ConversationRow> checkedChanged)
     {
+        this.isChecked = isChecked;
+        this.checkedChanged = checkedChanged;
         Entry = entry;
+        TagBrush = entry.Color is { } color ? Deck.TagBrush(color, Themes.Shown) : null;
         var meta = entry.Meta;
         Title = entry.Title ?? meta.Title ?? "Untitled conversation";
         FolderName = entry.Folder is null ? "" : HistoryFolders.NameOf(entry.Folder, folderNames) ?? Path.GetFileName(entry.Folder.TrimEnd('\\', '/'));
@@ -28,7 +36,9 @@ public sealed class ConversationRow
         if (meta.CostUSD is { } cost) parts.Add($"${cost:0.00}");
         if (entry.MovedFrom is not null) parts.Add($"moved from {Path.GetFileName(entry.MovedFrom.TrimEnd('\\', '/'))}");
         Detail = string.Join(" · ", parts);
-        Narration = $"{Title}, {Detail}, {When}";
+        var tag = entry.Color is { } c ? $"{Deck.TagName(c)} tag, " : "";
+        Narration = $"{Title}, {tag}{Detail}, {When}";
+        CheckName = $"Check {Title}";
     }
 
     internal HistoryEntry Entry { get; }
@@ -37,11 +47,30 @@ public sealed class ConversationRow
     public string When { get; }
     public string Detail { get; }
     public string Narration { get; }
+    public string CheckName { get; }
+    public Brush? TagBrush { get; }
+    public Visibility TagVisibility => TagBrush is null ? Visibility.Collapsed : Visibility.Visible;
+
+    public bool? IsChecked
+    {
+        get => isChecked;
+        set
+        {
+            if (isChecked == (value == true)) return;
+            isChecked = value == true;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsChecked)));
+            checkedChanged(this);
+        }
+    }
 }
 
-/// <summary>A folder (or a day) with its conversations. Clicking its heading folds it away.</summary>
-public sealed class ConversationGroup(string key, string name, bool isFolder) : ObservableCollection<ConversationRow>
+/// <summary>A folder, a day or a tag color with its conversations. Clicking its heading folds it away.</summary>
+public sealed class ConversationGroup(string key, string name, bool isFolder, Brush? swatch = null) : ObservableCollection<ConversationRow>
 {
+    public Brush? Swatch { get; } = swatch;
+    public Visibility SwatchVisibility => swatch is null ? Visibility.Collapsed : Visibility.Visible;
+    internal IReadOnlyList<ConversationRow> All => all;
+
     private readonly List<ConversationRow> all = [];
 
     public string Key { get; } = key;
@@ -68,14 +97,17 @@ public sealed class ConversationGroup(string key, string name, bool isFolder) : 
 }
 
 /// <summary>
-/// History: every past conversation, by folder or by day, with a preview. From here a
-/// conversation is resumed, forked, moved to another folder, or deleted (with Undo).
+/// History: every past conversation, by folder, by day or by tag color, with a preview. From here
+/// a conversation is resumed, forked, tagged, moved to another folder, or deleted (with Undo);
+/// checked conversations are moved, tagged or deleted together.
 /// </summary>
 public sealed partial class HistoryPage : UserControl
 {
     private const string AllFolders = "All folders";
     private readonly ObservableCollection<ConversationGroup> groups = [];
     private readonly HashSet<string> collapsed = new(StringComparer.OrdinalIgnoreCase);
+    // Checked conversations, by session id: kept across a reload, a search or a change of view.
+    private readonly HashSet<string> checkedIds = [];
     private HistoryView view = new([], [], []);
     private string mode = "folders";
     private string? selectedId;
@@ -138,6 +170,8 @@ public sealed partial class HistoryPage : UserControl
             ShowError(ex.Message);
         }
         Busy.Visibility = Visibility.Collapsed;
+        // A checked conversation that was deleted or is gone is no longer checked.
+        checkedIds.IntersectWith(view.Sessions.Select(s => s.SessionId));
 
         filling = true;
         var chosen = FolderBox.SelectedItem as string;
@@ -169,25 +203,31 @@ public sealed partial class HistoryPage : UserControl
             _ => shown.OrderByDescending(e => e.Meta.UpdatedAt ?? 0),
         };
         var list = shown.ToList();
-        var byDay = mode == "list";
+        var byFolder = mode == "folders";
 
         filling = true;
         groups.Clear();
-        var grouped = byDay
-            ? list.GroupBy(e => Day(e.Meta.UpdatedAt)).Select(g => (Key: g.Key, Name: g.Key, Rows: g.ToList()))
-            : list.GroupBy(e => e.Folder ?? "", StringComparer.OrdinalIgnoreCase)
-                .Select(g => (Key: g.Key, Name: g.Key == "" ? "No folder" : HistoryFolders.NameOf(g.Key, view.FolderNames) ?? g.Key, Rows: g.ToList()));
-        ConversationRow? selected = null;
-        foreach (var (key, name, rows) in grouped)
+        var grouped = mode switch
         {
-            var group = new ConversationGroup(key, name, isFolder: !byDay && key != "");
-            var made = rows.Select(e => new ConversationRow(e, view.FolderNames, showFolder: byDay)).ToList();
+            "list" => list.GroupBy(e => Day(e.Meta.UpdatedAt)).Select(g => (Key: g.Key, Name: g.Key, Color: (string?)null, Rows: g.ToList())),
+            // The seven tags in their usual order, then conversations with none.
+            "tags" => list.GroupBy(e => e.Color ?? "")
+                .OrderBy(g => g.Key == "" ? int.MaxValue : Array.IndexOf(Launch.Colors, g.Key))
+                .Select(g => (Key: "tag:" + g.Key, Name: Deck.TagName(g.Key), Color: g.Key == "" ? null : (string?)g.Key, Rows: g.ToList())),
+            _ => list.GroupBy(e => e.Folder ?? "", StringComparer.OrdinalIgnoreCase)
+                .Select(g => (Key: g.Key, Name: g.Key == "" ? "No folder" : HistoryFolders.NameOf(g.Key, view.FolderNames) ?? g.Key, Color: (string?)null, Rows: g.ToList())),
+        };
+        ConversationRow? selected = null;
+        foreach (var (key, name, color, rows) in grouped)
+        {
+            var group = new ConversationGroup(key, name, isFolder: byFolder && key != "", color is null ? null : Deck.TagBrush(color, Themes.Shown));
+            var made = rows.Select(e => new ConversationRow(e, view.FolderNames, showFolder: !byFolder, checkedIds.Contains(e.SessionId), OnRowChecked)).ToList();
             var holds = made.FirstOrDefault(r => r.Entry.SessionId == selectedId);
             group.Fill(made, collapsed.Contains(key) && holds is null);
             selected ??= holds;
             groups.Add(group);
         }
-        if (mode != "reorganize") List.SelectedItem = selected;
+        List.SelectedItem = selected;
         filling = false;
 
         var total = view.Sessions.Count;
@@ -212,8 +252,6 @@ public sealed partial class HistoryPage : UserControl
     {
         if (sender.SelectedItem?.Tag is not string tag || !IsLoaded) return;
         mode = tag;
-        List.SelectionMode = mode == "reorganize" ? ListViewSelectionMode.Multiple : ListViewSelectionMode.Single;
-        BulkBar.Visibility = mode == "reorganize" ? Visibility.Visible : Visibility.Collapsed;
         Show();
     }
 
@@ -262,18 +300,13 @@ public sealed partial class HistoryPage : UserControl
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (filling) return;
-        if (mode == "reorganize")
-        {
-            ShowBulk();
-            return;
-        }
         selectedId = (List.SelectedItem as ConversationRow)?.Entry.SessionId;
         ShowPreview();
     }
 
     private void OnRowDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
     {
-        if (mode != "reorganize" && Selected is not null) OnResume(sender, e);
+        if (Selected is not null) OnResume(sender, e);
     }
 
     private HistoryEntry? Selected => selectedId is null ? null : view.Sessions.FirstOrDefault(s => s.SessionId == selectedId);
@@ -378,10 +411,13 @@ public sealed partial class HistoryPage : UserControl
 
     private void Start(HistoryEntry entry, bool fork) => Try(() =>
     {
-        // A conversation is resumed in the folder it was started in, under the name it was given here.
+        // A conversation is resumed in the folder it was started in, under the name and tag it was given here.
         var name = HistoryFolders.GivenName(entry.SessionId);
         if (fork && name != "") name += " (fork)";
-        var created = Deck.Terminals.Create(new LaunchOptions { Cwd = entry.Meta.Cwd ?? "", Mode = "resume", ResumeId = entry.SessionId, Fork = fork, Name = name });
+        var created = Deck.Terminals.Create(new LaunchOptions
+        {
+            Cwd = entry.Meta.Cwd ?? "", Mode = "resume", ResumeId = entry.SessionId, Fork = fork, Name = name, Color = entry.Color ?? "slate",
+        });
         SessionStarted?.Invoke(created.Id);
     });
 
@@ -405,28 +441,81 @@ public sealed partial class HistoryPage : UserControl
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(entry.SessionId)));
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        var tag = new MenuFlyoutSubItem { Text = "Tag color" };
+        foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), none: true)) tag.Items.Add(item);
+        MoreMenu.Items.Add(tag);
         Item("Move to folder...", () => _ = MoveTo([entry]));
         if (entry.MovedFrom is not null) Item("Put back", () => PutBack([entry]));
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
         Item("Delete", () => Delete([entry]));
     }
 
-    // ---- moving and deleting, one or many -------------------------------------------------------
-    private List<HistoryEntry> Checked => List.SelectedItems.OfType<ConversationRow>().Select(r => r.Entry).ToList();
+    // ---- moving, tagging and deleting, one or many ----------------------------------------------
+    /// <summary>The checked conversations that are still in History.</summary>
+    private List<HistoryEntry> Checked => view.Sessions.Where(s => checkedIds.Contains(s.SessionId)).ToList();
+
+    private void OnRowChecked(ConversationRow row)
+    {
+        if (row.IsChecked == true) checkedIds.Add(row.Entry.SessionId);
+        else checkedIds.Remove(row.Entry.SessionId);
+        ShowBulk();
+    }
+
+    private IEnumerable<ConversationRow> ShownRows => groups.SelectMany(g => g.All);
+
+    private void SetChecked(Func<ConversationRow, bool> check)
+    {
+        foreach (var row in ShownRows) row.IsChecked = check(row);
+    }
+
+    private void OnCheckAll(object sender, RoutedEventArgs e) => SetChecked(_ => true);
+
+    private void OnCheckNone(object sender, RoutedEventArgs e)
+    {
+        checkedIds.Clear();
+        SetChecked(_ => false);
+        ShowBulk();
+    }
 
     private void ShowBulk()
     {
-        var picked = mode == "reorganize" ? Checked : [];
-        BulkMove.IsEnabled = BulkDelete.IsEnabled = picked.Count > 0;
-        BulkMove.Label = picked.Count > 0 ? $"Move to folder... ({picked.Count})" : "Move to folder...";
-        BulkDelete.Label = picked.Count > 0 ? $"Delete ({picked.Count})" : "Delete";
+        var picked = Checked;
+        var any = picked.Count > 0;
+        BulkMove.IsEnabled = BulkDelete.IsEnabled = BulkTag.IsEnabled = CheckNone.IsEnabled = any;
         BulkPutBack.IsEnabled = picked.Any(e => e.MovedFrom is not null);
-        ToolTipService.SetToolTip(BulkMove, picked.Count > 0 ? null : "Check one or more conversations to move.");
+        CheckedText.Text = any ? $"{picked.Count} checked" : "Check conversations to move, tag or delete them together.";
+        var why = any ? null : "Check one or more conversations first.";
+        foreach (var button in new[] { BulkMove, BulkTag, BulkDelete }) ToolTipService.SetToolTip(button, why);
     }
 
     private void OnBulkMove(object sender, RoutedEventArgs e) => _ = MoveTo(Checked);
     private void OnBulkPutBack(object sender, RoutedEventArgs e) => PutBack(Checked.Where(x => x.MovedFrom is not null).ToList());
     private void OnBulkDelete(object sender, RoutedEventArgs e) => Delete(Checked);
+
+    private void OnBulkTagOpening(object? sender, object e)
+    {
+        BulkTagMenu.Items.Clear();
+        var picked = Checked;
+        var shared = picked.Select(p => p.Color).Distinct().Count() == 1 ? picked.FirstOrDefault()?.Color : null;
+        foreach (var item in Deck.TagItems(shared, ActualTheme, color => SetTags(picked, color), none: true)) BulkTagMenu.Items.Add(item);
+    }
+
+    /// <summary>
+    /// Gives conversations a tag color ("" takes it away). A conversation whose session is listed in
+    /// Sessions has that session's tag changed too, so the two always agree.
+    /// </summary>
+    private void SetTags(List<HistoryEntry> entries, string color)
+    {
+        if (entries.Count == 0) return;
+        Try(() =>
+        {
+            HistoryFolders.SetColors(entries.Select(e => new KeyValuePair<string, string?>(e.SessionId, color)));
+            var ids = entries.Select(e => e.SessionId).ToHashSet();
+            foreach (var session in Deck.Terminals.List().Where(t => t.SessionId is not null && ids.Contains(t.SessionId)))
+                Deck.Terminals.Update(session.Id, color: color == "" ? "slate" : color);
+        });
+        Reload();
+    }
 
     /// <summary>Files conversations under another folder in History. Their transcripts stay where they are.</summary>
     private async Task MoveTo(List<HistoryEntry> entries)
@@ -467,33 +556,6 @@ public sealed partial class HistoryPage : UserControl
             foreach (var id in trashed) Try(() => Trash.Restore(id, Deck.History));
             Reload();
         });
-    }
-
-    private async void OnAddSubfolder(object sender, RoutedEventArgs e)
-    {
-        if (await new FolderPicker(App.WindowId).PickSingleFolderAsync() is not { } parent) return;
-        var name = await Ask("Add a subfolder", $"A new folder inside {parent.Path}.", "", "Add folder", 200);
-        if (string.IsNullOrWhiteSpace(name)) return;
-        if (Try(() => Folders.MakeDir(parent.Path, name))) Notice?.Invoke($"Added {name} in {parent.Path}.", null, null);
-    }
-
-    private async void OnRecycleFolder(object sender, RoutedEventArgs e)
-    {
-        if (await new FolderPicker(App.WindowId).PickSingleFolderAsync() is not { } picked) return;
-        var openIn = Recycle.OpenIn(Deck.Live.Sessions);
-        if (Recycle.Refusal(picked.Path, openIn) is { } refusal)
-        {
-            ShowError(refusal);
-            return;
-        }
-        // The button says "empty", so a folder with anything in it is left alone.
-        if (Directory.EnumerateFileSystemEntries(picked.Path).Any())
-        {
-            ShowError($"{picked.Path} has files or folders in it. Only an empty folder is deleted from here.");
-            return;
-        }
-        if (!await Ui.Confirm(this, "Move folder to the Recycle Bin?", $"This moves the empty folder on disk to the Windows Recycle Bin:\n\n{picked.Path}", "Move to Recycle Bin")) return;
-        if (Try(() => Recycle.RecycleFolder(picked.Path, openIn))) Notice?.Invoke($"Moved {picked.Path} to the Recycle Bin.", null, null);
     }
 
     /// <summary>Asks for one line of text. Null when cancelled.</summary>

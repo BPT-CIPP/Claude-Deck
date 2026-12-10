@@ -8,6 +8,7 @@ public class HistoryFoldersTests
     private static readonly string FoldersFile = Path.Combine(Box.DataDir, "history-folders.json");
     private static readonly string NamesFile = Path.Combine(Box.DataDir, "history-folder-names.json");
     private static readonly string TitlesFile = Path.Combine(Box.DataDir, "history-titles.json");
+    private static readonly string ColorsFile = Path.Combine(Box.DataDir, "history-colors.json");
 
     private readonly string a = Guid.NewGuid().ToString();
     private readonly string b = Guid.NewGuid().ToString();
@@ -17,7 +18,7 @@ public class HistoryFoldersTests
     public HistoryFoldersTests()
     {
         Box.Use();
-        foreach (var file in new[] { FoldersFile, NamesFile, TitlesFile }) File.Delete(file);
+        foreach (var file in new[] { FoldersFile, NamesFile, TitlesFile, ColorsFile }) File.Delete(file);
         sessions =
         [
             new Conversation { SessionId = a, Cwd = @"C:\work\demo", CustomTitle = "Demo" },
@@ -162,9 +163,9 @@ public class HistoryFoldersTests
         HistoryFolders.Rename(@"C:\work\filed", "Filed");
         SessionView[] live =
         [
-            new() { Id = "t1", Kind = "embedded", Name = "Build fixes", State = "running", SessionId = one },
+            new() { Id = "t1", Kind = "embedded", Name = "Build fixes", Color = "rose", State = "running", SessionId = one },
             new() { Id = "t2", Kind = "embedded", Name = "Ended one", State = "ended", SessionId = two },
-            new() { Id = "pid:1", Kind = "external", Name = "Outside", State = "running", SessionId = a },
+            new() { Id = "pid:1", Kind = "external", Name = "Outside", Color = "cyan", State = "running", SessionId = a },
         ];
 
         var view = HistoryFolders.View(history, live);
@@ -178,6 +179,24 @@ public class HistoryFoldersTests
         // The names outlast the sessions; a session running outside Claude Deck names nothing.
         Assert.Equal(new Dictionary<string, string> { [one] = "Build fixes", [two] = "Ended one" }, HistoryFolders.Titles());
         Assert.Equal("Build fixes", HistoryFolders.View(history, []).Sessions.Single(m => m.SessionId == one).Title);
+        // Tag colors too: each of Claude Deck's own sessions has one; one running outside has none.
+        Assert.Equal(("rose", "slate"), (first.Color, second.Color));
+        Assert.Equal(new Dictionary<string, string> { [one] = "rose", [two] = "slate" }, HistoryFolders.Colors());
+        Assert.Equal("rose", HistoryFolders.View(history, []).Sessions.Single(m => m.SessionId == one).Color);
+    }
+
+    [Fact]
+    public void A_conversation_keeps_one_of_the_seven_tag_colors_and_an_empty_one_takes_the_tag_away()
+    {
+        HistoryFolders.SetColor(a, "violet");
+        HistoryFolders.SetColors(new Dictionary<string, string?> { [b] = "plaid", ["nope"] = "rose" });
+        Assert.Equal(new Dictionary<string, string> { [a] = "violet" }, HistoryFolders.Colors());
+        Assert.Equal(("violet", ""), (HistoryFolders.ColorOf(a), HistoryFolders.ColorOf(b)));
+        HistoryFolders.SetColor(a, "");
+        Assert.Empty(HistoryFolders.Colors());
+        // A file edited by hand: a color that isn't a tag color is left out.
+        File.WriteAllText(ColorsFile, $"{{\"{a}\":\"sage\",\"{b}\":\"chartreuse\"}}");
+        Assert.Equal(new Dictionary<string, string> { [a] = "sage" }, HistoryFolders.Colors());
     }
 
     [Fact]
@@ -218,11 +237,13 @@ public class HistoryFoldersTests
         {
             HistoryFolders.Set(id, @"C:\filed");
             HistoryFolders.SetTitle(id, "Named");
+            HistoryFolders.SetColor(id, "amber");
         }
         Trash.Delete(history, trashed, _ => false);
 
         HistoryFolders.Tidy(history);
         Assert.Equal(new[] { kept, trashed }.Order(), HistoryFolders.Load().Keys.Order());
         Assert.Equal(new[] { kept, trashed }.Order(), HistoryFolders.Titles().Keys.Order());
+        Assert.Equal(new[] { kept, trashed }.Order(), HistoryFolders.Colors().Keys.Order());
     }
 }

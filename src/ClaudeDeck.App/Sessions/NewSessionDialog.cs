@@ -25,7 +25,7 @@ public sealed class NewSessionDialog : ContentDialog
     private readonly ComboBox model = new() { IsEditable = true, HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox effort = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox permissions = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    private readonly RadioButtons tag = new() { MaxColumns = 7 };
+    private readonly RadioButtons tag = new() { MaxColumns = 4 };
     private readonly CheckBox worktree = new() { Content = "Work in a new git worktree" };
     private readonly TextBox worktreeName = new() { PlaceholderText = "Worktree name (optional)", IsEnabled = false, IsSpellCheckEnabled = false };
     private readonly TextBox addDirs = new() { PlaceholderText = "One folder per line", AcceptsReturn = true, MinHeight = 56, IsSpellCheckEnabled = false };
@@ -77,7 +77,15 @@ public sealed class NewSessionDialog : ContentDialog
         Place(nameRow, Labeled("Preset", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { preset, saveAs } }), 1);
         Fill(effort, Launch.Efforts);
         Fill(permissions, Launch.PermissionModes);
-        foreach (var color in Launch.Colors) tag.Items.Add(char.ToUpperInvariant(color[0]) + color[1..]);
+        // Each tag with a swatch of its color.
+        foreach (var color in Launch.Colors)
+        {
+            var choice = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            choice.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 12, Height = 12, Fill = Deck.TagBrush(color, Themes.Shown), VerticalAlignment = VerticalAlignment.Center });
+            choice.Children.Add(new TextBlock { Text = Deck.TagName(color), VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(choice, Deck.TagName(color));
+            tag.Items.Add(choice);
+        }
         tag.SelectedIndex = 0;
 
         var browse = new Button { Content = "Browse..." };

@@ -304,6 +304,11 @@ public sealed partial class SessionsView : UserControl
         var running = s.State == "running";
         HeaderLamp.Lane = row.Lamp;
         NameText.Text = row.Title;
+        // The tag, by name as well as color. A session started elsewhere has none to show.
+        TagChip.Visibility = s.IsExternal ? Visibility.Collapsed : Visibility.Visible;
+        TagSwatch.Fill = Deck.TagBrush(s.Color, ActualTheme);
+        TagName.Text = Deck.TagName(s.Color);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TagChip, $"Tag color: {Deck.TagName(s.Color)}. Choose to change it.");
         StatusLine.Text = string.Join(" · ", new[] { row.StatusText, s.Status == "waiting" ? s.WaitingFor : null, s.IsExternal ? "Outside, read-only" : null, row.Since }.Where(t => !string.IsNullOrEmpty(t)));
 
         var canResume = !s.IsExternal && !running && s.SessionId is not null;
@@ -488,7 +493,8 @@ public sealed partial class SessionsView : UserControl
             // Everything that could refuse the new session is checked before the old one is ended.
             Launch.Preflight(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId });
             Live.EndOutside(pid, s.ProcStart);
-            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId, Name = s.Name }).Id, focus: true);
+            var color = HistoryFolders.ColorOf(s.SessionId);
+            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId, Name = s.Name, Color = color == "" ? "slate" : color }).Id, focus: true);
         });
     }
 
@@ -556,12 +562,7 @@ public sealed partial class SessionsView : UserControl
         Item("Rename", BeginRename, own, "F2", outside);
         var tag = new MenuFlyoutSubItem { Text = "Tag color", IsEnabled = own };
         if (!own) ToolTipService.SetToolTip(tag, outside);
-        foreach (var color in Launch.Colors)
-        {
-            var choice = new RadioMenuFlyoutItem { Text = char.ToUpperInvariant(color[0]) + color[1..], GroupName = "tag", IsChecked = s.Color == color };
-            choice.Click += (_, _) => Try(() => Deck.Terminals.Update(s.Id, color: color));
-            tag.Items.Add(choice);
-        }
+        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color))) tag.Items.Add(item);
         MoreMenu.Items.Add(tag);
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(s.SessionId!)), s.SessionId is not null);
@@ -573,6 +574,20 @@ public sealed partial class SessionsView : UserControl
             Item($"Clear all ended ({ended})", () => _ = ClearEnded());
         }
     }
+
+    private void OnTagMenuOpening(object? sender, object e)
+    {
+        TagMenu.Items.Clear();
+        if (Selected is not { IsExternal: false } s) return;
+        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color))) TagMenu.Items.Add(item);
+    }
+
+    /// <summary>A session's tag color, and its conversation's in History.</summary>
+    private void SetTag(SessionView s, string color) => Try(() =>
+    {
+        Deck.Terminals.Update(s.Id, color: color);
+        if (s.SessionId is not null) HistoryFolders.SetColor(s.SessionId, color);
+    });
 
     private async Task ClearEnded()
     {

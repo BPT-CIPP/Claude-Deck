@@ -68,7 +68,8 @@
                 <NavigationViewItemSeparator />
                 <NavigationViewItem Content="Claude Code settings" Tag="settings" ToolTipService.ToolTip="Claude Code settings (Alt+3)">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9E9;" />
+                        <!-- The cog: settings. -->
+                        <FontIcon Glyph="&#xE713;" />
                     </NavigationViewItem.Icon>
                     <NavigationViewItem.InfoBadge>
                         <!-- A dot while a settings file has changes that aren't saved. -->
@@ -77,7 +78,8 @@
                 </NavigationViewItem>
                 <NavigationViewItem Content="Preferences" Tag="preferences" ToolTipService.ToolTip="Preferences (Alt+4)">
                     <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE713;" />
+                        <!-- The sliders: preferences. -->
+                        <FontIcon Glyph="&#xE9E9;" />
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
             </NavigationView.FooterMenuItems>

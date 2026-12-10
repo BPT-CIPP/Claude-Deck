@@ -44,7 +44,7 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   PseudoConsole, Terminals  ConPTY; the sessions in the window
   Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
-  Trash, Recycle, Folders   deleting a conversation (trash, Undo); a folder to the Recycle Bin; new folder
+  Trash, Folders            deleting a conversation (trash, Undo); full folder paths
   Timeline                  the change timeline: turns, diffs, restore, undo
   SettingsFiles, SettingsSchema, Plugins, McpConfig   Claude Code's settings, marketplaces, MCP servers
   Usage                     plan usage limits
@@ -90,9 +90,10 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   only). `tools/smoke-app.ps1` makes none of them.
 - **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,
   `history-folders.json`, `history-titles.json`, `models.json`, `backups\`, `rewinds\`, `trash\`),
-  so either version reads the other's. Two files are the native app's own: `history-index.json`
-  (the transcript index, a cache) and `window.json` (the window's layout). Run one version at a
-  time: both keep `terminals.json`.
+  so either version reads the other's. Three files are the native app's own: `history-index.json`
+  (the transcript index, a cache), `history-colors.json` (each conversation's tag color, noted
+  from its session as `history-titles.json` notes its name) and `window.json` (the window's
+  layout). Run one version at a time: both keep `terminals.json`.
 
 ## Design
 

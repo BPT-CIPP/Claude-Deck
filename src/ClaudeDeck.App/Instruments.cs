@@ -4,15 +4,16 @@ using Microsoft.UI.Xaml.Controls;
 namespace ClaudeDeck.App;
 
 /// <summary>
-/// The plan usage meter in the title bar: how much of the session and weekly limits is used, and
-/// in its popover every limit with when it resets, and the conversations that used the most
-/// tokens this week. It reads account data only; no model runs.
+/// The plan usage meter in the title bar: how much of the current 5-hour session limit is used, at a
+/// glance. Its popover has that limit, then the weekly limits, each with when it resets, and the
+/// conversations that used the most tokens this week. It reads account data only; no model runs.
 /// </summary>
 internal sealed class UsageMeter
 {
     private readonly UsageMonitor monitor = new();
     private readonly Button button = new() { Padding = new Thickness(8, 4, 8, 4), MinHeight = 32 };
     private readonly TextBlock label = new();
+    private readonly ProgressBar bar = new() { Width = 48, Maximum = 100, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly StackPanel popover = new() { Width = 380, Spacing = 10 };
     private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromMinutes(5) };
 
@@ -24,7 +25,8 @@ internal sealed class UsageMeter
     public UsageMeter()
     {
         label.Style = Ui.Style("DeckCaptionStyle");
-        button.Content = label;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        button.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { label, bar } };
         button.Flyout = new Flyout { Content = popover, Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         ToolTipService.SetToolTip(button, "Plan usage");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Plan usage");
@@ -52,12 +54,34 @@ internal sealed class UsageMeter
         try { monitor.Refresh(force); } catch (Exception ex) { Log.Write($"Plan usage: {ex.Message}"); }
     });
 
-    private static string Short(UsageLimit limit) => $"{limit.Name} {limit.Percent}%";
+    /// <summary>
+    /// The current 5-hour session limit: "session" in Claude Code's list of limits, "five_hour" in
+    /// the older reply. Picked by kind, since Claude Code may mark a weekly limit as the active one.
+    /// </summary>
+    private static UsageLimit? SessionLimit(UsageState state) =>
+        state.Limits.FirstOrDefault(l => l.Kind is "session" or "five_hour" || l.Name == "Session");
+
+    /// <summary>A bar's color says how near the limit is; the number beside it says the same.</summary>
+    private static void Tint(ProgressBar bar, int percent)
+    {
+        if (percent >= 95) bar.Foreground = Themes.Brush("DeckDangerBrush");
+        else if (percent >= 80) bar.Foreground = Themes.Brush("DeckWarningBrush");
+        else bar.ClearValue(Control.ForegroundProperty);
+    }
 
     private void Show(UsageState state)
     {
-        var main = state.Limits.Where(l => l.Active).Take(2).ToList();
-        label.Text = main.Count > 0 ? string.Join(" · ", main.Select(Short)) : "Plan usage";
+        var session = SessionLimit(state);
+        label.Text = session is null ? "Plan usage" : $"5-hour {session.Percent}%";
+        bar.Visibility = session is null ? Visibility.Collapsed : Visibility.Visible;
+        if (session is not null)
+        {
+            bar.Value = Math.Clamp(session.Percent, 0, 100);
+            Tint(bar, session.Percent);
+        }
+        var said = session is null ? "Plan usage" : $"Plan usage: {session.Percent} percent of the 5-hour limit used. {Resets(session.ResetsAt)}";
+        ToolTipService.SetToolTip(button, session is null ? "Plan usage" : $"5-hour limit: {session.Percent}% used. {Resets(session.ResetsAt)}. Click for the weekly limits.");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, said);
         if (popover.XamlRoot is not null) Fill(state);
     }
 
@@ -85,19 +109,27 @@ internal sealed class UsageMeter
         popover.Children.Add(head);
 
         if (!string.IsNullOrEmpty(state.Message)) popover.Children.Add(Ui.Text(state.Message, "DeckCaptionStyle"));
-        foreach (var limit in state.Limits)
+        void Limit(UsageLimit limit)
         {
             var row = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
             row.Children.Add(Ui.Text(limit.Long, wrap: false));
             var percent = Ui.Text($"{limit.Percent}%", "DeckBodyStrongStyle", wrap: false);
             Grid.SetColumn(percent, 1);
             row.Children.Add(percent);
-            var bar = new ProgressBar { Value = Math.Clamp(limit.Percent, 0, 100), Maximum = 100 };
-            // The bar's color says how near the limit is; the number beside it says the same.
-            if (limit.Percent >= 95) bar.Foreground = Themes.Brush("DeckDangerBrush");
-            else if (limit.Percent >= 80) bar.Foreground = Themes.Brush("DeckWarningBrush");
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(bar, $"{limit.Long}, {limit.Percent} percent used");
-            popover.Children.Add(new StackPanel { Spacing = 4, Children = { row, bar, Ui.Text(Resets(limit.ResetsAt), "DeckCaptionStyle") } });
+            var limitBar = new ProgressBar { Value = Math.Clamp(limit.Percent, 0, 100), Maximum = 100 };
+            Tint(limitBar, limit.Percent);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(limitBar, $"{limit.Long}, {limit.Percent} percent used");
+            popover.Children.Add(new StackPanel { Spacing = 4, Children = { row, limitBar, Ui.Text(Resets(limit.ResetsAt), "DeckCaptionStyle") } });
+        }
+        // The 5-hour limit the button shows, then the weekly ones, then any other.
+        var session = SessionLimit(state);
+        if (session is not null) Limit(session);
+        var rest = state.Limits.Where(l => l != session).ToList();
+        if (rest.Count > 0)
+        {
+            popover.Children.Add(new Border { Height = 1, Background = Themes.Brush("DeckBorderSubtleBrush") });
+            popover.Children.Add(Ui.Text("Weekly limits", "DeckLaneHeaderStyle"));
+            foreach (var limit in rest.OrderBy(l => l.Name.StartsWith("Week", StringComparison.Ordinal) ? 0 : 1)) Limit(limit);
         }
 
         // The plan week: the last seven days.

@@ -14,10 +14,11 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   gain Claude Code's new features as it updates. Around the terminal the window keeps the session
   list by lane with its status lamps, sessions started in other terminals (listed, read as a
   transcript, ended or continued in the window), Windows notifications and the taskbar icon's
-  states, History (by folder or day, search, move, delete with Undo, resume, fork), the change
-  timeline (diffs, restore, undo), the Claude Code settings editor (settings files, CLAUDE.md,
-  plugin marketplaces, MCP servers), plan usage, Ctrl+K search, a guided tour, and Preferences
-  with six themes and three font choices. Install it with `Start-ClaudeDeckApp.ps1 -Install`; see
+  states, History (by folder, by date or by tag color; search; check conversations to move, tag or
+  delete them together, with Undo; resume, fork), the change timeline (diffs, restore, undo), the
+  Claude Code settings editor (settings files, CLAUDE.md, plugin marketplaces, MCP servers), plan
+  usage (the 5-hour limit at a glance, the weekly limits a click away), Ctrl+K search, a guided
+  tour, and Preferences with six themes and three font choices. Install it with `Start-ClaudeDeckApp.ps1 -Install`; see
   **The native app** in the README. It reads the same data folder as the browser version, which
   stays as it is: use one or the other at a time.
 - **The native app is built on your own PC**, into `app\` beside the source. On a managed PC, keep
@@ -31,6 +32,9 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   did (model, effort, permission mode, plugins, MCP servers, slash commands, rewind).
 - The native app offers six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude).
   A theme saved by the browser version that it lacks shows as Light or Dark, whichever is nearer.
+- In the native app, a conversation keeps its session's tag color in History, where it can also be
+  tagged, and a session resumed from History starts with that tag. The browser version's
+  Reorganize map is replaced by checkboxes in History's lists.
 
 ## [1.24.0] - 2026-12-07
 

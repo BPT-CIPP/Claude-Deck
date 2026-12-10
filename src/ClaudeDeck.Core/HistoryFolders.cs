@@ -7,7 +7,7 @@ namespace ClaudeDeck;
 /// A conversation as History lists it: the title it is shown under, the folder it is filed under,
 /// and the folder it was started in when the two differ.
 /// </summary>
-public sealed record HistoryEntry(Conversation Meta, string? Title, string? Folder, string? MovedFrom)
+public sealed record HistoryEntry(Conversation Meta, string? Title, string? Folder, string? MovedFrom, string? Color = null)
 {
     public string SessionId => Meta.SessionId;
 }
@@ -27,6 +27,7 @@ public sealed record HistoryMove(string? SessionId, string? Folder);
 ///   &lt;dataDir&gt;/history-folders.json        { "&lt;sessionId&gt;": "&lt;folder path&gt;" }
 ///   &lt;dataDir&gt;/history-folder-names.json   { "&lt;folder path, lower case&gt;": "&lt;name shown&gt;" }
 ///   &lt;dataDir&gt;/history-titles.json         { "&lt;sessionId&gt;": "&lt;name&gt;" }
+///   &lt;dataDir&gt;/history-colors.json         { "&lt;sessionId&gt;": "&lt;tag color&gt;" }
 ///
 /// A folder's name is only what History shows for it: the folder on disk keeps its own name, so
 /// every conversation in it still resumes there and Claude Code's projects/ stays as it is.
@@ -47,6 +48,7 @@ public static partial class HistoryFolders
     private static string FoldersFile() => Path.Combine(DeckPaths.DataDir(), "history-folders.json");
     private static string NamesFile() => Path.Combine(DeckPaths.DataDir(), "history-folder-names.json");
     private static string TitlesFile() => Path.Combine(DeckPaths.DataDir(), "history-titles.json");
+    private static string ColorsFile() => Path.Combine(DeckPaths.DataDir(), "history-colors.json");
 
     private static bool IsId(string? id) => Launch.Uuid().IsMatch(id ?? "");
 
@@ -222,6 +224,59 @@ public static partial class HistoryFolders
     }
 
     /// <summary>
+    /// The tag colors sessions were given in Claude Deck, by conversation, so History can show and
+    /// group conversations by them. A conversation that never ran in Claude Deck has none.
+    /// </summary>
+    public static Dictionary<string, string> Colors()
+    {
+        lock (Sync)
+        {
+            var all = ReadMap(ColorsFile(), IsId);
+            // A file edited by hand: a color that isn't one of the seven is left out.
+            return all.Where(e => Launch.Colors.Contains(e.Value)).ToDictionary(e => e.Key, e => e.Value);
+        }
+    }
+
+    /// <summary>The tag color a conversation was given ("" when it has none).</summary>
+    public static string ColorOf(string? sessionId) => sessionId is null ? "" : Colors().GetValueOrDefault(sessionId, "");
+
+    /// <summary>
+    /// { sessionId: color }: one of the seven tag colors is kept, anything else (an empty one)
+    /// takes the tag away. Written only when something changes.
+    /// </summary>
+    public static Dictionary<string, string> SetColors(IEnumerable<KeyValuePair<string, string?>>? changes)
+    {
+        lock (Sync)
+        {
+            var all = Colors();
+            var changed = false;
+            foreach (var (id, color) in changes ?? [])
+            {
+                if (!IsId(id)) continue;
+                if (color is not null && Launch.Colors.Contains(color))
+                {
+                    if (all.GetValueOrDefault(id) == color) continue;
+                    all[id] = color;
+                    changed = true;
+                }
+                else if (all.Remove(id)) changed = true;
+            }
+            if (changed) JsonFiles.WriteAtomic(ColorsFile(), all);
+            return all;
+        }
+    }
+
+    public static void SetColor(string? sessionId, string? color)
+    {
+        if (!string.IsNullOrEmpty(sessionId)) SetColors([new(sessionId, color)]);
+    }
+
+    public static Dictionary<string, string> PruneColors(IEnumerable<string> sessionIds)
+    {
+        lock (Sync) return Keep(Colors(), sessionIds, ColorsFile());
+    }
+
+    /// <summary>
     /// The conversations open right now: Claude Deck's own sessions that are running, and every
     /// Claude session running outside it.
     /// </summary>
@@ -231,18 +286,20 @@ public static partial class HistoryFolders
     /// <summary>
     /// History as the window lists it: every conversation, with the folder it's filed under, the
     /// names folders are shown under, and which are open right now. A conversation is listed under
-    /// the name its session has in the Sessions view: the names of the sessions listed now are
-    /// noted first (a session can get its conversation after it was named, and /clear gives it a
-    /// new one), so they outlast the session.
+    /// the name and tag color its session has in the Sessions view: those of the sessions listed
+    /// now are noted first (a session can get its conversation after it was named, and /clear
+    /// gives it a new one), so they outlast the session.
     /// </summary>
     public static HistoryView View(HistoryIndex history, IEnumerable<SessionView> sessions)
     {
         var listed = sessions.ToList();
-        var named = listed.Where(s => !s.IsExternal && !string.IsNullOrEmpty(s.SessionId) && s.Name != "")
-            .GroupBy(s => s.SessionId!)
-            .Select(g => new KeyValuePair<string, string?>(g.Key, g.Last().Name));
-        var titles = SetTitles(named);
-        return new HistoryView(WithTitles(Annotate(history.List()), titles), Names(), LiveSessionIds(listed));
+        var own = listed.Where(s => !s.IsExternal && !string.IsNullOrEmpty(s.SessionId)).GroupBy(s => s.SessionId!).Select(g => g.Last()).ToList();
+        var titles = SetTitles(own.Where(s => s.Name != "").Select(s => new KeyValuePair<string, string?>(s.SessionId!, s.Name)));
+        var colors = SetColors(own.Select(s => new KeyValuePair<string, string?>(s.SessionId!, s.Color)));
+        var entries = WithTitles(Annotate(history.List()), titles)
+            .Select(e => colors.TryGetValue(e.SessionId, out var color) ? e with { Color = color } : e)
+            .ToList();
+        return new HistoryView(entries, Names(), LiveSessionIds(listed));
     }
 
     /// <summary>
@@ -295,5 +352,6 @@ public static partial class HistoryFolders
         var known = history.List().Select(m => m.SessionId).Concat(Trash.TrashedSessionIds()).ToList();
         Prune(known);
         PruneTitles(known);
+        PruneColors(known);
     }
 }

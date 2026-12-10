@@ -101,11 +101,12 @@
                         <Grid Height="52" ColumnSpacing="8" Background="{x:Bind Wash, Mode=OneWay}" CornerRadius="4" Padding="4,0,4,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="3" />
+                                <ColumnDefinition Width="5" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <!-- The tag sits after the lamp, clear of the list's own selection bar at the row's left edge. -->
-                            <Rectangle Grid.Column="1" Width="3" Height="14" RadiusX="1.5" RadiusY="1.5" VerticalAlignment="Center"
+                            <!-- The tag: a strip the row's height, after the lamp, clear of the list's own
+                                 selection bar at the row's left edge. -->
+                            <Rectangle Grid.Column="1" Width="5" Height="38" RadiusX="2.5" RadiusY="2.5" VerticalAlignment="Center"
                                        Fill="{x:Bind TagBrush, Mode=OneWay}" Visibility="{x:Bind TagVisibility, Mode=OneWay}" />
                             <StackPanel VerticalAlignment="Center" Spacing="2" Margin="4,0,0,0">
                                 <c:StatusLamp Lane="{x:Bind Lamp, Mode=OneWay}" HorizontalAlignment="Center" />
@@ -159,7 +160,23 @@
                 <TextBlock x:Name="NameText" Grid.Column="1" Style="{StaticResource DeckSectionTitleStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                 <TextBox x:Name="NameBox" Grid.Column="1" Visibility="Collapsed" MaxLength="120" VerticalAlignment="Center" MinWidth="220"
                          KeyDown="OnNameKey" LostFocus="OnNameLostFocus" AutomationProperties.Name="Session name" />
-                <TextBlock x:Name="StatusLine" Grid.Column="2" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Grid Grid.Column="2" ColumnSpacing="10" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <!-- The session's tag, by name and color; choosing it changes the tag. -->
+                    <Button x:Name="TagChip" Padding="8,2,8,2" MinHeight="26" CornerRadius="13" ToolTipService.ToolTip="Tag color">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse x:Name="TagSwatch" Width="10" Height="10" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TagName" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout x:Name="TagMenu" Opening="OnTagMenuOpening" />
+                        </Button.Flyout>
+                    </Button>
+                    <TextBlock x:Name="StatusLine" Grid.Column="1" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </Grid>
                 <!-- The one main action (resume, continue here, retry) stands apart from the rest. -->
                 <Button x:Name="PrimaryButton" Grid.Column="3" Content="Resume session" Style="{StaticResource AccentButtonStyle}" Click="OnPrimary" VerticalAlignment="Center" />
                 <CommandBar Grid.Column="4" DefaultLabelPosition="Right" Background="Transparent" VerticalAlignment="Center">
