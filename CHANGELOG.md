@@ -6,6 +6,42 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [1.25.0] - 2026-12-08
+
+### Added
+- **Claude Deck as a native Windows program.** A C# rewrite with a WinUI 3 window, in which every
+  session is Claude Code's own terminal interface, so sessions work as they do in any terminal and
+  gain Claude Code's new features as it updates. Around the terminal the window keeps the session
+  list by lane with its status lamps (right-click a session for its actions: resume or end,
+  remove, changes, open folder, rename, tag color, copy), sessions started in other terminals (listed, read as a
+  transcript, ended or continued in the window), Windows notifications, the mascot on the taskbar
+  button and in the title bar (it sweats while a session works and gets an amber dot when one needs
+  you), History (by folder, by date or by tag color; search; check conversations to move, tag or
+  delete them together, with Undo; resume, fork; right-click a conversation for its actions; a
+  folder filter that opens as a tree of the folders holding conversations, from your default
+  folder down, each with its count, which lists its conversations' titles on hover), the
+  change timeline (diffs, restore, undo), the
+  Claude Code settings editor (settings files, CLAUDE.md, plugin marketplaces, MCP servers), plan
+  usage (the 5-hour limit at a glance, the weekly limits a click away), Ctrl+K search, a guided
+  tour, and Preferences with six themes and three font choices. Install it with `Start-ClaudeDeckApp.ps1 -Install`
+  (run without switches, the script builds it again first when its source changed); see
+  **The native app** in the README. It reads the same data folder as the browser version, which
+  stays as it is: use one or the other at a time.
+- **The native app is built on your own PC**, into `app\` beside the source. On a managed PC, keep
+  the folder under a location your organization's Defender policy excludes from the rule that
+  blocks programs Windows has not seen before; the installer says so when Windows refuses to start
+  the program.
+
+### Changed
+- In the native app, sessions run only inside the window: it has no in-app chat with its own reply
+  box and no tracked Windows Terminal tabs. Claude Code's interface does what the chat's controls
+  did (model, effort, permission mode, plugins, MCP servers, slash commands, rewind).
+- The native app offers six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude).
+  A theme saved by the browser version that it lacks shows as Light or Dark, whichever is nearer.
+- In the native app, a conversation keeps its session's tag color in History, where it can also be
+  tagged, and a session resumed from History starts with that tag. The browser version's
+  Reorganize map is replaced by checkboxes in History's lists.
+
 ## [1.24.0] - 2026-12-07
 
 ### Added
@@ -755,6 +791,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[1.25.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.2...v1.24.0
 [1.23.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.1...v1.23.2
 [1.23.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.0...v1.23.1

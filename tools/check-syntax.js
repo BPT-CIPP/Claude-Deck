@@ -10,7 +10,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.join(__dirname, '..');
-const skip = new Set(['node_modules', '.git', 'vendor']);
+const skip = new Set(['node_modules', '.git', 'vendor', 'bin', 'obj']);
 
 function jsFiles(dir) {
   const out = [];
@@ -32,7 +32,7 @@ for (const f of files) {
 
 // The PowerShell scripts, both run by Windows PowerShell 5.1: the launcher, and the pseudo-console
 // host behind terminals in the window.
-const scripts = ['Start-ClaudeDeck.ps1', path.join('src', 'pty-host.ps1')];
+const scripts = ['Start-ClaudeDeck.ps1', 'Start-ClaudeDeckApp.ps1', path.join('src', 'pty-host.ps1')];
 for (const rel of scripts) {
   const ps1 = path.join(root, rel);
   // Plain ASCII only: Windows PowerShell 5.1 reads a file without a byte-order mark as the system

@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetPlatformMinVersion>10.0.19041.0</TargetPlatformMinVersion>
+    <RootNamespace>ClaudeDeck.App</RootNamespace>
+    <AssemblyName>ClaudeDeck</AssemblyName>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWinUI>true</UseWinUI>
+    <WindowsPackageType>None</WindowsPackageType>
+    <!-- The Windows App SDK ships beside the program, so a PC needs only .NET to run it. -->
+    <WindowsAppSDKSelfContained>true</WindowsAppSDKSelfContained>
+    <!-- The program starts in Program.Main, which lets only one copy run. -->
+    <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
+    <ApplicationIcon>..\..\public\icons\claude-deck.ico</ApplicationIcon>
+    <!-- package.json's version is the one source of truth for Claude Deck's version. -->
+    <Version>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\..\package.json')), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</Version>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ClaudeDeck.Core\ClaudeDeck.Core.csproj" />
+  </ItemGroup>
+
+  <!-- The terminal pane's page, and xterm.js (vendored as plain files; see docs/ARCHITECTURE.md). -->
+  <ItemGroup>
+    <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\public\vendor\xterm\*" Link="Web\xterm\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\public\icons\claude-deck.ico" Link="claude-deck.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- SchemaStore's Claude Code settings schema (Apache-2.0), which the settings editor's "All settings" is drawn from. -->
+    <Content Include="..\..\public\vendor\claude-code-settings.schema.json" Link="claude-code-settings.schema.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

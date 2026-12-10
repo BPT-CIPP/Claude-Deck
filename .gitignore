@@ -20,6 +20,15 @@ CLAUDE.local.md
 .impeccable/hook.cache.json
 .impeccable/config.local.json
 
+# Design consultations (briefs, the specs that came back, screenshots of the running window):
+# working files, and the screenshots show whatever sessions were open on the PC that took them.
+.design-consult/
+
+# .NET build output, and the program Start-ClaudeDeckApp.ps1 builds
+bin/
+obj/
+/app/
+
 # Dependencies (there are none, but npm creates this if someone runs npm install)
 node_modules/
 

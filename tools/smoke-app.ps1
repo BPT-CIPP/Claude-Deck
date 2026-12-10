@@ -1,0 +1,57 @@
+# Runs the app against a throwaway data folder with Claude Code's own interface in the terminal
+# pane, saves two pictures (the terminal pane, and the window around it), and closes it. No prompt
+# is sent, so no model runs, and the app makes no request of its own. Sessions running elsewhere
+# on this PC are listed, read only.
+#
+#   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Installed]
+#
+# By default it builds the Debug program and runs that. -Installed runs the program
+# Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
+param(
+  [string]$Picture = (Join-Path $env:TEMP 'claude-deck-smoke.png'),
+  [string]$Folder = $env:USERPROFILE,
+  [string]$Theme = '',
+  [string]$View = '',
+  [string]$Size = '',
+  [switch]$Installed
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$project = Join-Path $root 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'
+
+if ($Installed) {
+  $exe = Get-Item (Join-Path $root 'app\ClaudeDeck.exe') -ErrorAction SilentlyContinue
+  if (-not $exe) { throw 'app\ClaudeDeck.exe was not found. Run Start-ClaudeDeckApp.ps1 -Build first.' }
+} else {
+  & dotnet build $project -c Debug --nologo -v q | Select-Object -Last 3
+  if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
+  $exe = Get-ChildItem (Join-Path $root 'src\ClaudeDeck.App\bin') -Recurse -Filter ClaudeDeck.exe | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+  if (-not $exe) { throw 'ClaudeDeck.exe was not found after the build.' }
+}
+
+$data = Join-Path $env:TEMP ('claude-deck-smoke-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
+New-Item -ItemType Directory -Force $data | Out-Null
+if ($Theme) { Set-Content -Path (Join-Path $data 'prefs.json') -Value ('{"theme":"' + $Theme + '"}') -Encoding ASCII }
+$window = [IO.Path]::ChangeExtension($Picture, '.window.png')
+Remove-Item $Picture, $window -ErrorAction SilentlyContinue
+$env:CLAUDE_DECK_DATA = $data
+$env:CLAUDE_DECK_CAPTURE = $Picture
+# No lookup of the newest Claude Code on npm during the check.
+$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
+$env:CLAUDE_DECK_CAPTURE_START = $Folder
+$env:CLAUDE_DECK_CAPTURE_VIEW = $View
+# Resized to this (pixels) before the picture, to check the window lays itself out again.
+$env:CLAUDE_DECK_CAPTURE_SIZE = $Size
+try {
+  $p = Start-Process -FilePath $exe.FullName -PassThru
+  if ($p.WaitForExit(60000)) { "exit code: $($p.ExitCode)" } else { $p.Kill(); 'The app was still running after 60 seconds, and was ended.' }
+  foreach ($file in $Picture, $window) {
+    if (Test-Path $file) { "picture: $file ($((Get-Item $file).Length) bytes)" } else { "picture missing: $file" }
+  }
+  $log = Join-Path $data 'logs\claude-deck.log'
+  if (Test-Path $log) { 'log:'; Get-Content $log -Tail 30 }
+} finally {
+  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
+  Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
+}

@@ -1,0 +1,138 @@
+# The native app
+
+Claude Deck as a Windows program: C#, .NET 8, a WinUI 3 window (Windows App SDK). It takes over
+from the browser version (the Node server in `src/*.js` and the page in `public/`), which stays in
+this repository until the native app has been used long enough to retire it. This file is the
+native app's counterpart to [ARCHITECTURE.md](ARCHITECTURE.md). For the undocumented Claude Code
+behavior both versions rely on, see [CLAUDE-CODE-INTERNALS.md](CLAUDE-CODE-INTERNALS.md).
+
+## The pieces
+
+```
+ClaudeDeck.exe (one process, one window)
+  ├─ sessions: claude.exe in a Windows pseudo-console (ConPTY), one per session
+  │     keys in ──► claude.exe ──► screen out, as VT sequences
+  │     drawn by xterm.js in the window's one WebView2 pane
+  ├─ reads ~/.claude/sessions/<pid>.json   live status of every Claude process
+  └─ reads ~/.claude/projects/*/*.jsonl    titles, prompts, transcripts, cost, checkpoints
+```
+
+- **A session is Claude Code's own terminal interface.** Claude Deck draws no conversation, reply
+  box, permission prompt or model picker: the interface in the pane is Claude Code's, so it works
+  as it does in any terminal and gains Claude Code's new features as Claude Code updates.
+  `PseudoConsole.cs` starts `claude.exe` in a pseudo-console with `CreatePseudoConsole`;
+  `Terminals.cs` keeps the list of sessions (`terminals.json`), the last 512 KB each one drew, and
+  ends one with Ctrl+C twice so its transcript is complete.
+- **The window's one web surface is the terminal pane** (`TerminalPane.cs`, `Web/terminal.html`,
+  `Web/terminal.js`, and xterm.js vendored in `public/vendor/xterm`). Everything else is native
+  WinUI 3. The pane and the window talk in small JSON messages (keys and resizes one way; size,
+  reset, data, live, exit and the theme the other).
+- **Sessions started elsewhere** (Claude Code in any other terminal) are listed from their own
+  status records, shown as a read-only transcript, and can be ended or continued in the window.
+- **One Claude Deck per data folder** (`Program.cs`): its sessions are its child processes and it
+  keeps their list, so a second copy hands over to the first and leaves.
+
+## Code layout
+
+```
+ClaudeDeck.sln
+src/ClaudeDeck.Core/        logic, no window; every file has its tests
+  DeckPaths, Util, Prefs    where things are; JSON files; Claude Deck's own preferences
+  ClaudeLocator, ClaudeProgram  finds claude.exe; its version, updates (`claude update`), npm's newest
+  Billing                   the billing guard (see below)
+  Launch                    launch options and Claude Code's command line
+  PseudoConsole, Terminals  ConPTY; the sessions in the window
+  Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
+  History, HistoryFolders   the transcript index and reader; History's folders, names and titles
+  Trash, Folders            deleting a conversation (trash, Undo); full folder paths
+  Timeline                  the change timeline: turns, diffs, restore, undo
+  SettingsFiles, SettingsSchema, Plugins, McpConfig   Claude Code's settings, marketplaces, MCP servers
+  Usage                     plan usage limits
+  Update                    Claude Deck's own update check (git)
+  Models                    the model list Claude Code offers
+src/ClaudeDeck.App/         the window
+  Program, App              start-up, one copy at a time
+  MainWindow(.Upkeep)       title bar, navigation, banners, notices, keys, palette, upkeep
+  Sessions/                 the Sessions view, the session row, the New session dialog
+  History/, Changes/, Settings/   those pages
+  PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
+                            (notifications, taskbar icon), MascotIcons (the mascot's icons and the
+                            title bar's sweat drops), Themes, Ui, Deck (shared services)
+  Controls/                 StatusLamp, PaneSplitter
+  Themes/DesignTokens.xaml  every colour, size and text style
+  Web/                      the terminal pane's page
+test/ClaudeDeck.Tests/      xunit; Box.cs sandboxes CLAUDE_CONFIG_DIR and CLAUDE_DECK_DATA
+Start-ClaudeDeckApp.ps1     builds into app\, starts, installs and removes
+tools/smoke-app.ps1         runs the window unattended and saves pictures of it
+```
+
+## Why it's built this way
+
+- **Built where Defender allows it.** Managed PCs commonly run Defender's attack surface
+  reduction rule that blocks programs Windows has not seen before (event 1121, rule
+  `01443614-cd74-433a-b99e-2ecdc07bfc25`). A program built on the PC is always one of those. So
+  Claude Deck is built on each PC, from this folder, into `app\` beside the source, and the folder
+  is kept under a location the organization's Defender policy excludes from that rule.
+  `Start-ClaudeDeckApp.ps1` says so when Windows answers "Access is denied". Never work around the
+  block.
+- **One program of its own, and no others.** The build output is `ClaudeDeck.exe` and the
+  libraries it ships with (the Windows App SDK, self-contained). It starts `claude.exe`, `git`
+  (and `gh` only as git's credential helper), `winget.exe` on a yes, `explorer.exe` to open a
+  folder, and Windows PowerShell for the update rebuild. NuGet packages: the Windows App SDK, and
+  xunit for tests. Ask before adding any.
+- **The same non-negotiables as the browser version** (CLAUDE.md): no Claude API calls; sessions
+  on the Claude plan only (`Billing.RequirePlan` before every way of starting Claude Code); Claude
+  Code's files written only through `SettingsFiles` (backup first, refused if the file changed)
+  and `Trash` (moved, never deleted); plugins and MCP servers changed only through Claude Code's
+  own CLI.
+- **Outbound requests it makes by itself:** the plan usage call (`Usage`), npm's list of Claude
+  Code release channels (`ClaudeProgram`, skipped when Claude Code's updates or non-essential
+  traffic are off), and the update check as the window opens (`Update`, a clean copy on `main`
+  only). `tools/smoke-app.ps1` makes none of them.
+- **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,
+  `history-folders.json`, `history-titles.json`, `models.json`, `backups\`, `rewinds\`, `trash\`),
+  so either version reads the other's. Three files are the native app's own: `history-index.json`
+  (the transcript index, a cache), `history-colors.json` (each conversation's tag color, noted
+  from its session as `history-titles.json` notes its name) and `window.json` (the window's
+  layout). Run one version at a time: both keep `terminals.json`.
+
+## Design
+
+The window is plain Windows 11 Fluent: stock WinUI 3 controls, a left navigation pane, command
+bars with labelled actions, breadcrumbs on drill-downs. These rules hold for anything added to it:
+
+- **Tokens, never literals.** Every color, size and text style is in
+  `Themes/DesignTokens.xaml`: `{ThemeResource DeckXxxBrush}` in XAML, `Themes.Brush("DeckXxxBrush")`
+  in code. A brush taken from `Application.Current.Resources` in code follows Windows' theme,
+  which can differ from the window's. Inside a theme dictionary a brush carries its color as a
+  literal value, for the same reason.
+- **The status lamp is the one custom status element** (`Controls/StatusLamp`), and its colors
+  mean status only: amber needs you (flashing; steady with a dark center under reduced motion),
+  working, green idle, a hollow ring ended, red with a cross failed. Status is never told by color
+  alone: the lane, the row's text and the lamp's shape say it too.
+- **The terminal pane belongs to Claude Code.** The window keeps a few keys for itself (Ctrl+Tab,
+  Ctrl+Shift+Tab, Ctrl+K, Ctrl+Shift+N, Alt+1 to Alt+4, F2, F6); every other key goes to Claude
+  Code. Alt+1 on Sessions (or F6) is the way out of the terminal by keyboard, and a 2 px accent
+  bar above the pane shows when Claude Code has the keyboard. Arrow keys in the session list change
+  what is shown and stay in the list; a click, Enter or Ctrl+Tab goes into the session.
+- **Nothing slides across the terminal.** Banners push the view down; dialogs, flyouts and
+  notices fade in place.
+- **One main action per view**, in the accent color; every action has a visible labelled control,
+  and a right-click menu only repeats them. Destructive confirmations default to Cancel, their
+  buttons are verbs ("Restore 3 files"), and what can be taken back offers Undo.
+- **Themes:** Match Windows, Light, Dark, High contrast, Warm paper and Claude (`Themes.cs`). A
+  named theme is light or dark plus a few colors of its own laid over it. With Windows' own high
+  contrast on, Windows' colors govern.
+- **Copy:** sentence case, plain verbs; an error says what happened and what to do.
+
+## Checking a change
+
+```
+dotnet test ClaudeDeck.sln                         # every Core class; the stand-in for claude.exe needs Node.js
+powershell -NoProfile -File tools\smoke-app.ps1    # the real window against a throwaway data folder, real
+    [-View sessions|history|settings|preferences|changes] [-Theme <id>]   # claude.exe in the pane, no prompt sent,
+                                                   # no outbound request; saves <picture> and <picture>.window.png
+```
+
+The smoke run shows that the window draws. It clicks nothing: say so when a change was only seen
+in a picture.

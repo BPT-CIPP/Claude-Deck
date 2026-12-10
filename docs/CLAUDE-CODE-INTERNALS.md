@@ -60,6 +60,14 @@ sending it.
 
 ## Updating
 
+⚠️ Seen 2026-12-10, updating an npm install to 2.1.341: `bin\claude.exe` (about 300 MB) is
+rewritten where it is. A session started while it was being written failed: Windows answered
+`CreateProcess` with error 216 ("not compatible with the version of Windows"; 193 for an empty
+file) and, unless the starting process has turned off critical-error dialogs (`SetErrorMode`),
+also opened its "Unsupported 16-Bit Application" dialog. Inferred from the file's write time and
+the failure's, not watched as it happened. The native app turns those dialogs off at start and
+names the cause (`Terminals.CouldNotStart`, `test/ClaudeDeck.Tests/PartialProgramTests.cs`).
+
 Read from Claude Code 2.1.308's own code (the JavaScript bundled in `claude.exe`), 2026-10-23:
 
 - ✅ **Only the terminal interface updates Claude Code.** The three places that run the
@@ -133,7 +141,12 @@ conversation").
 
 ✅ Checked with 2.1.281: it also has `startedAt` (ms) and `procStart`, the process's creation time
 as a Windows FILETIME (100 ns steps since 1601; `procStart / 10000 - 11644473600000` matched the
-process's start time in ms exactly). A Claude that's killed rather than ending cleanly leaves its
+process's start time in ms exactly). ✅ With 2.1.337 `procStart` is written as a JSON string
+(`"134412220389615248"`), while `pid`, `startedAt`, `updatedAt` and `statusUpdatedAt` are numbers:
+a reader that wants a number there rejects the whole record (the C# app reads numbers from text,
+`JsonFiles.Options`; `test/ClaudeDeck.Tests/LiveTests.cs`). The same record also has `version`,
+`peerProtocol`, `peerFeatures`, `entrypoint`, `pidDomain`, `asksForConvertedSkills`,
+`messagingSocketPath` and `nameSince`, which Claude Deck leaves unread. A Claude that's killed rather than ending cleanly leaves its
 file behind, and Windows reuses pids, so before ending an outside session `src/live.js`
 (`isSameProcess`) checks that the pid's creation time still matches `procStart`. Stream-json processes (in-app chats) write one
 too, so `src/live.js` claims chats by pid; otherwise every chat would also show up as an
@@ -407,6 +420,14 @@ src/pty-host.ps1), checked against 2.1.303:
   (`Win32_Process.ParentProcessId`), and that pid is the one in `sessions/<pid>.json` (claude.exe
   is a single native binary, no wrapper). Found by the host with CIM within about 3 s; the live
   view also matches a record by the expected session id, for a host where CIM can't run.
+- ✅ (2.1.337, Windows 11 26200) The same interface runs as the client of a pseudo-console made
+  with `CreatePseudoConsole` directly (the C# app, `src/ClaudeDeck.Core/PseudoConsole.cs`), with
+  `claude.exe` started by `CreateProcessW` and the `PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE`
+  attribute: its first screen (the folder trust prompt) drew in xterm.js as it does through
+  `conhost.exe --headless`, and Ctrl+C twice ended it. Claude's pid is then the one
+  `CreateProcessW` returns. ⚠️ That this pid names `sessions/<pid>.json` is seen with the test
+  stand-in only (`test/ClaudeDeck.Tests/TerminalTests.cs`); the real `claude.exe` writes that file
+  after its trust prompt, which the check left unanswered.
 
 ## Plugins
 

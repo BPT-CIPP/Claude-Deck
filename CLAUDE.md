@@ -17,6 +17,38 @@ holds the two third-party files, copied in as they are). `package.json` names th
 and the `start` / `serve` commands; those start the real server (on the usual port and data
 folder), so never use them to test a change.
 
+## The native app (C#, WinUI 3)
+
+Claude Deck is also a native Windows program, decided by the owner on 2026-12-08: a C# rewrite with
+a WinUI 3 window, whose sessions are Claude Code's own terminal interface. It takes over from the
+browser version, which stays in this repo until the native app has been used long enough to retire
+it. **Read [docs/NATIVE-APP.md](docs/NATIVE-APP.md) before working on it.** In short:
+
+- `ClaudeDeck.sln`: `src/ClaudeDeck.Core` (logic, each file with its tests), `src/ClaudeDeck.App`
+  (the window), `test/ClaudeDeck.Tests` (xunit). `Start-ClaudeDeckApp.ps1` builds, starts and
+  installs it. NuGet packages: the Windows App SDK, and xunit for tests. Ask before adding any.
+- **It is built on each PC, under a folder the organization's Defender policy excludes** from the
+  attack surface reduction rule that blocks programs Windows has not seen before (event 1121, rule
+  `01443614-cd74-433a-b99e-2ecdc07bfc25`). Anywhere else the freshly built program is refused with
+  "Access is denied". Never work around that block; build in an excluded folder.
+- The rules below about "no new executables", "no P/Invoke" and "no native dialogs" describe the
+  browser version. For the native app: one program of Claude Deck's own, built from this repo, and
+  no others. Every other non-negotiable below holds for both (no Claude API calls, the Claude plan
+  only, Claude Code's files written only through the settings and trash code, nothing
+  machine-specific in the repo).
+- Data files keep the shapes the browser version wrote, so either reads the other's. Run one
+  version at a time.
+- The window's look is in `src/ClaudeDeck.App/Themes/DesignTokens.xaml` (every color, size and
+  text style) and its design rules in docs/NATIVE-APP.md, "Design". Change it through those.
+
+```
+dotnet test ClaudeDeck.sln                          # the C# tests (the stand-in for claude.exe needs Node.js)
+powershell -NoProfile -File tools\smoke-app.ps1     # runs the real window unattended against a throwaway data
+                                                    # folder and saves pictures of it; sends no prompt, clicks nothing
+.\Start-ClaudeDeckApp.ps1 -Build                    # builds the program into app\ (close Claude Deck first)
+.\Start-ClaudeDeckApp.ps1                           # starts it, building first when the source changed since the last build
+```
+
 ## Where everything is
 
 This file is loaded into every session, so it holds only what a task needs before you know what the
@@ -25,7 +57,7 @@ task is. Read the one that matches the work:
 | Doing | Read |
 |---|---|
 | Anything relying on files Claude Code writes, or on its stream-json messages | **[docs/CLAUDE-CODE-INTERNALS.md](docs/CLAUDE-CODE-INTERNALS.md)**, the reverse-engineering record. Not optional; see below. |
-| Understanding how the pieces fit, where code lives, why it's built this way | **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** |
+| Understanding how the pieces fit, where code lives, why it's built this way | **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (the browser version), **[docs/NATIVE-APP.md](docs/NATIVE-APP.md)** (the native app) |
 | Slash commands: every one Claude Code has, which work in a chat, and what Claude Deck does with the rest | **[docs/SLASH-COMMANDS.md](docs/SLASH-COMMANDS.md)** |
 | Running the checks, the sandbox, or a live probe of Claude Code | **[docs/TESTING.md](docs/TESTING.md)** |
 | Cloning, branching, committing, versioning, opening a pull request | **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** |

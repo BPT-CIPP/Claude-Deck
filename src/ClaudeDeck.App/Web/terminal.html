@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Inline styles are allowed because xterm.js adds <style> elements for its colors and cell sizes. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>Terminal</title>
+<link rel="stylesheet" href="xterm/xterm.css">
+<style>
+  html, body { height: 100%; margin: 0; background: #1a1f1d; overflow: hidden; }
+  #box { position: absolute; inset: 8px 4px 4px 10px; }
+</style>
+</head>
+<body>
+<div id="box" aria-label="Terminal"></div>
+<script src="xterm/xterm.js"></script>
+<script src="xterm/addon-fit.js"></script>
+<script src="terminal.js"></script>
+</body>
+</html>
