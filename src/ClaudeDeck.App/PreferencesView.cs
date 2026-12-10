@@ -15,6 +15,12 @@ internal sealed class PreferencesView : UserControl
     private readonly InfoBar problem = new() { Severity = InfoBarSeverity.Error, IsOpen = false };
     private readonly StackPanel page = new() { Spacing = 24, MaxWidth = 840, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(24, 16, 24, 24) };
     private bool filling;
+    // Made once, so the typed text and focus survive Fill() putting the page together again.
+    private readonly AutoSuggestBox search = new() { PlaceholderText = "Search preferences", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly TextBlock noMatch = Ui.Text("No preferences match.", "DeckCaptionStyle");
+    // The Tags section's buttons from the last Fill, to put the keyboard focus back after a redraw.
+    private readonly Dictionary<string, Button> editButtons = [];
+    private Button? newTagButton;
 
     /// <summary>Preferences' own buttons that the window carries out.</summary>
     public event Action? TestNotification;
@@ -33,7 +39,24 @@ internal sealed class PreferencesView : UserControl
     public PreferencesView()
     {
         Content = new ScrollViewer { Content = page };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search preferences");
+        search.TextChanged += (_, _) => ApplySearch();
+        search.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape || search.Text.Length == 0) return;
+            search.Text = "";
+            e.Handled = true;
+        };
         Loaded += (_, _) => Fill();
+    }
+
+    /// <summary>"/" or Ctrl+F: the search box.</summary>
+    public void FocusSearch() => search.Focus(FocusState.Keyboard);
+
+    private void ApplySearch()
+    {
+        var shown = Ui.Filter(page, search.Text);
+        noMatch.Visibility = shown == 0 && search.Text.Trim().Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void Save(string key, JsonNode value, Action? then = null)
@@ -61,6 +84,7 @@ internal sealed class PreferencesView : UserControl
         var title = Ui.Text("Preferences", "DeckPageTitleStyle");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
         page.Children.Add(title);
+        page.Children.Add(search);
         page.Children.Add(problem);
 
         // ---- Claude Code ----
@@ -102,6 +126,9 @@ internal sealed class PreferencesView : UserControl
             Ui.Row("Default folder", "Where Ctrl+Shift+N starts a session, and what the New session dialog opens on.", Ui.Across(folder, pickFolder)),
             Named("Pinned folders", prefs.Values["favorites"]!.AsArray().Select(f => f!.GetValue<string>()).ToList(), "favorites", f => f, "None pinned yet. Pin a folder with the pin button in the New session dialog."),
             Named("Saved presets", prefs.Values["presets"]!.AsArray().Select(p => p!["name"]!.GetValue<string>()).ToList(), "presets", null, "None saved yet. Save one from the New session dialog.")));
+
+        // ---- Tags ----
+        page.Children.Add(TagsSection());
 
         // ---- Notifications ----
         page.Children.Add(Ui.Section("Notifications",
@@ -190,7 +217,96 @@ internal sealed class PreferencesView : UserControl
         if (AboutRows is not null) about.AddRange(AboutRows());
         about.Add(Ui.Row("Guided tour", "A short walk through the window.", Ui.Button("Take the tour", () => TakeTour?.Invoke())));
         page.Children.Add(Ui.Section("About", [.. about]));
+        page.Children.Add(noMatch);
+        ApplySearch();
         filling = false;
+    }
+
+    // ---- Tags ----
+
+    /// <summary>The Tags section: every tag with its swatch, and buttons to change them or make more.</summary>
+    private StackPanel TagsSection()
+    {
+        editButtons.Clear();
+        var rows = new List<FrameworkElement>();
+        var all = Tags.All();
+        if (all.Count == 0) rows.Add(Ui.Text("No tags yet. Make one with New tag.", "DeckCaptionStyle"));
+        foreach (var tag in all) rows.Add(TagRow(tag));
+        newTagButton = Ui.Button("New tag...", async () =>
+        {
+            if (await TagDialog.Show(this) is { } made) Redraw(made.Id);
+        }, accent: true);
+        var actions = new List<FrameworkElement> { newTagButton };
+        if (Tags.MissingBuiltIn().Count > 0)
+            actions.Add(Ui.Button("Restore built-in tags", () => Run(() => Tags.RestoreBuiltIn())));
+        rows.Add(Ui.Across([.. actions]));
+        return Ui.Section("Tags", [.. rows]);
+    }
+
+    private Grid TagRow(TagDef tag)
+    {
+        var swatch = Deck.Swatch(tag.Id, ActualTheme, 14);
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { Ui.Text(tag.Name) } };
+        if (Tags.IsBuiltIn(tag.Id)) text.Children.Add(Ui.Text("Built in", "DeckCaptionStyle"));
+        var edit = Ui.Button("Edit", async () =>
+        {
+            if (await TagDialog.Show(this, tag) is not null) Redraw(tag.Id);
+        });
+        editButtons[tag.Id] = edit;
+        var buttons = new List<FrameworkElement> { edit };
+        if (Tags.IsChanged(tag)) buttons.Add(Ui.Button("Reset", () => Run(() => Tags.Reset(tag.Id), tag.Id)));
+        buttons.Add(Ui.Button("Delete", async () =>
+        {
+            if (!await Ui.Confirm(this, $"Delete the {tag.Name} tag?", "Sessions and conversations with it are left untagged.", "Delete tag")) return;
+            Run(() =>
+            {
+                Tags.Delete(tag.Id);
+                // Claude Deck's own sessions that had it are left untagged too. One that ended meanwhile is skipped.
+                foreach (var session in Deck.Terminals.List().Where(t => t.Color == tag.Id))
+                {
+                    try { Deck.Terminals.Update(session.Id, color: ""); }
+                    catch (UserError) { /* the session is gone, so nothing is left to untag */ }
+                }
+            });
+        }));
+        foreach (var button in buttons) Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, $"{((Button)button).Content} {tag.Name}");
+        var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        row.Children.Add(swatch);
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        var across = Ui.Across([.. buttons]);
+        Grid.SetColumn(across, 2);
+        row.Children.Add(across);
+        return row;
+    }
+
+    /// <summary>
+    /// Carries out a change to the tags, shows what went wrong in the page's bar, and redraws the page
+    /// (also after a failure, since part of the change may have been made). The keyboard focus goes to
+    /// <paramref name="focusTag"/>'s Edit button, or to New tag.
+    /// </summary>
+    private void Run(Action change, string? focusTag = null)
+    {
+        try
+        {
+            problem.IsOpen = false;
+            change();
+        }
+        catch (UserError error)
+        {
+            problem.Message = error.Message;
+            problem.IsOpen = true;
+        }
+        Redraw(focusTag);
+    }
+
+    /// <summary>Builds the page again, then puts the keyboard focus back where the person was.</summary>
+    private void Redraw(string? focusTag)
+    {
+        Fill();
+        var target = focusTag is not null && editButtons.TryGetValue(focusTag, out var edit) ? edit : newTagButton;
+        // The rebuilt controls are in the tree only after this pass.
+        DispatcherQueue.TryEnqueue(() => target?.Focus(FocusState.Keyboard));
     }
 
     private ToggleSwitch Toggle(Prefs prefs, string key, Action? then = null)

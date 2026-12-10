@@ -168,9 +168,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <!-- The session's tag, by name and color; choosing it changes the tag. -->
-                    <Button x:Name="TagChip" Padding="8,2,8,2" MinHeight="26" CornerRadius="13" ToolTipService.ToolTip="Tag color">
+                    <Button x:Name="TagChip" Padding="8,2,8,2" MinHeight="26" CornerRadius="13" ToolTipService.ToolTip="Tag">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse x:Name="TagSwatch" Width="10" Height="10" VerticalAlignment="Center" />
+                            <Ellipse x:Name="TagSwatch" Width="10" Height="10" VerticalAlignment="Center" Stroke="{ThemeResource DeckBorderStrongBrush}" StrokeThickness="1" />
                             <TextBlock x:Name="TagName" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
                         </StackPanel>
                         <Button.Flyout>

@@ -21,7 +21,7 @@ public sealed record LaunchOptions
     public string ExtraArgs { get; init; } = "";
     public string ResumeId { get; init; } = "";
     public bool Fork { get; init; }
-    public string Color { get; init; } = "slate";
+    public string Color { get; init; } = "";
 }
 
 /// <summary>The data files hold worktree as false, true or a name.</summary>
@@ -49,7 +49,6 @@ public static partial class Launch
     public static readonly string[] Efforts = ["low", "medium", "high", "xhigh", "max"];
     public static readonly string[] PermissionModes = ["acceptEdits", "auto", "bypassPermissions", "manual", "dontAsk", "plan"];
     public static readonly string[] Modes = ["new", "resume", "continue"];
-    public static readonly string[] Colors = ["slate", "cyan", "amber", "sage", "rose", "violet", "sand"];
     // Model aliases the CLI accepts (from the claude.exe 2.1.281 alias table). Full model IDs work too.
     public static readonly string[] ModelAliases = ["opus", "sonnet", "haiku", "fable", "best", "opus[1m]", "sonnet[1m]", "fable[1m]", "opusplan"];
 
@@ -82,7 +81,7 @@ public static partial class Launch
             ExtraArgs = Clean(o.ExtraArgs, 2000),
             ResumeId = Clean(o.ResumeId, 64),
             Fork = o.Fork,
-            Color = Colors.Contains(o.Color) ? o.Color : "slate",
+            Color = Tags.Exists(o.Color) ? o.Color : "",
         };
         if (result.Model.Any(char.IsWhiteSpace)) throw new UserError("Model names cannot contain spaces.");
         if (mode == "resume" && !Uuid().IsMatch(result.ResumeId)) throw new UserError("Resume needs a valid session ID.");

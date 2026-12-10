@@ -38,7 +38,7 @@ public sealed class ConversationRow : INotifyPropertyChanged
         if (meta.CostUSD is { } cost) parts.Add($"${cost:0.00}");
         if (entry.MovedFrom is not null) parts.Add($"moved from {Path.GetFileName(entry.MovedFrom.TrimEnd('\\', '/'))}");
         Detail = string.Join(" · ", parts);
-        var tag = entry.Color is { } c ? $"{Deck.TagName(c)} tag, " : "";
+        var tag = entry.Color is { } c ? $"{Tags.NameOf(c)} tag, " : "";
         Narration = $"{Title}, {tag}{Detail}, {When}";
         CheckName = $"Check {Title}";
     }
@@ -91,7 +91,7 @@ public sealed class FolderNode
     public string PillName { get; }
 }
 
-/// <summary>A folder, a day or a tag color with its conversations. Clicking its heading folds it away.</summary>
+/// <summary>A folder, a day or a tag with its conversations. Clicking its heading folds it away.</summary>
 public sealed class ConversationGroup(string key, string name, bool isFolder, Brush? swatch = null) : ObservableCollection<ConversationRow>
 {
     public Brush? Swatch { get; } = swatch;
@@ -124,7 +124,7 @@ public sealed class ConversationGroup(string key, string name, bool isFolder, Br
 }
 
 /// <summary>
-/// History: every past conversation, by folder, by day or by tag color, with a preview. From here
+/// History: every past conversation, by folder, by day or by tag, with a preview. From here
 /// a conversation is resumed, forked, tagged, moved to another folder, or deleted (with Undo);
 /// checked conversations are moved, tagged or deleted together.
 /// </summary>
@@ -166,7 +166,17 @@ public sealed partial class HistoryPage : UserControl
         Splitter.DragStarted += () => dragFrom = ListColumn.Width.Value;
         Splitter.Dragged += delta => ListColumn.Width = new GridLength(Math.Clamp(dragFrom + delta, 260, 540));
         Splitter.Reset += () => ListColumn.Width = new GridLength(400);
-        Loaded += (_, _) => Reload();
+        // A tag renamed, recolored or deleted: the groups, bars and menus show it at once. The
+        // event is static, so the page listens only while it is in the window.
+        var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
+        void OnTagsChanged() => ui.TryEnqueue(() => { if (IsLoaded) Reload(); });
+        Loaded += (_, _) =>
+        {
+            Tags.Changed -= OnTagsChanged;
+            Tags.Changed += OnTagsChanged;
+            Reload();
+        };
+        Unloaded += (_, _) => Tags.Changed -= OnTagsChanged;
     }
 
     public void FocusSearch() => SearchBox.Focus(FocusState.Keyboard);
@@ -238,16 +248,17 @@ public sealed partial class HistoryPage : UserControl
         };
         var list = shown.ToList();
         var byFolder = mode == "folders";
+        var tagOrder = Tags.All().Select(t => t.Id).ToList();
 
         filling = true;
         groups.Clear();
         var grouped = mode switch
         {
             "list" => list.GroupBy(e => Day(e.Meta.UpdatedAt)).Select(g => (Key: g.Key, Name: g.Key, Color: (string?)null, Rows: g.ToList())),
-            // The seven tags in their usual order, then conversations with none.
+            // The tags in the order they are listed, then conversations with none.
             "tags" => list.GroupBy(e => e.Color ?? "")
-                .OrderBy(g => g.Key == "" ? int.MaxValue : Array.IndexOf(Launch.Colors, g.Key))
-                .Select(g => (Key: "tag:" + g.Key, Name: Deck.TagName(g.Key), Color: g.Key == "" ? null : (string?)g.Key, Rows: g.ToList())),
+                .OrderBy(g => g.Key == "" ? int.MaxValue : tagOrder.IndexOf(g.Key))
+                .Select(g => (Key: "tag:" + g.Key, Name: Tags.NameOf(g.Key), Color: g.Key == "" ? null : (string?)g.Key, Rows: g.ToList())),
             _ => list.GroupBy(e => e.Folder ?? "", StringComparer.OrdinalIgnoreCase)
                 .Select(g => (Key: g.Key, Name: g.Key == "" ? "No folder" : HistoryFolders.NameOf(g.Key, view.FolderNames) ?? g.Key, Color: (string?)null, Rows: g.ToList())),
         };
@@ -591,7 +602,7 @@ public sealed partial class HistoryPage : UserControl
         if (fork && name != "") name += " (fork)";
         var created = Deck.Terminals.Create(new LaunchOptions
         {
-            Cwd = entry.Meta.Cwd ?? "", Mode = "resume", ResumeId = entry.SessionId, Fork = fork, Name = name, Color = entry.Color ?? "slate",
+            Cwd = entry.Meta.Cwd ?? "", Mode = "resume", ResumeId = entry.SessionId, Fork = fork, Name = name, Color = entry.Color ?? "",
         });
         SessionStarted?.Invoke(created.Id);
     });
@@ -638,8 +649,8 @@ public sealed partial class HistoryPage : UserControl
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(entry.SessionId)));
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
         items.Add(new MenuFlyoutSeparator());
-        var tag = new MenuFlyoutSubItem { Text = "Tag color" };
-        foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), none: true)) tag.Items.Add(item);
+        var tag = new MenuFlyoutSubItem { Text = "Tag" };
+        foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), this)) tag.Items.Add(item);
         items.Add(tag);
         Item("Move to folder...", () => _ = MoveTo([entry]));
         if (entry.MovedFrom is not null) Item("Put back", () => PutBack([entry]));
@@ -694,11 +705,12 @@ public sealed partial class HistoryPage : UserControl
         BulkTagMenu.Items.Clear();
         var picked = Checked;
         var shared = picked.Select(p => p.Color).Distinct().Count() == 1 ? picked.FirstOrDefault()?.Color : null;
-        foreach (var item in Deck.TagItems(shared, ActualTheme, color => SetTags(picked, color), none: true)) BulkTagMenu.Items.Add(item);
+        var mixed = picked.Select(p => p.Color ?? "").Distinct().Count() > 1;
+        foreach (var item in Deck.TagItems(shared, ActualTheme, color => SetTags(picked, color), this, mixed)) BulkTagMenu.Items.Add(item);
     }
 
     /// <summary>
-    /// Gives conversations a tag color ("" takes it away). A conversation whose session is listed in
+    /// Gives conversations a tag ("" takes it away). A conversation whose session is listed in
     /// Sessions has that session's tag changed too, so the two always agree.
     /// </summary>
     private void SetTags(List<HistoryEntry> entries, string color)
@@ -709,7 +721,7 @@ public sealed partial class HistoryPage : UserControl
             HistoryFolders.SetColors(entries.Select(e => new KeyValuePair<string, string?>(e.SessionId, color)));
             var ids = entries.Select(e => e.SessionId).ToHashSet();
             foreach (var session in Deck.Terminals.List().Where(t => t.SessionId is not null && ids.Contains(t.SessionId)))
-                Deck.Terminals.Update(session.Id, color: color == "" ? "slate" : color);
+                Deck.Terminals.Update(session.Id, color: color);
         });
         Reload();
     }

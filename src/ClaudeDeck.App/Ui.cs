@@ -50,6 +50,7 @@ internal static class Ui
                 Padding = new Thickness(16, 12, 16, 12), Child = rows[i],
                 BorderThickness = new Thickness(0, i == 0 ? 0 : 1, 0, 0),
                 BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+                Tag = TextOf(rows[i]), // what Filter searches
             });
         }
         var frame = new Border
@@ -60,7 +61,78 @@ internal static class Ui
         };
         var heading = Text(title, "DeckSectionTitleStyle");
         AutomationProperties.SetHeadingLevel(heading, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
-        return new StackPanel { Spacing = 8, Children = { heading, frame } };
+        return new StackPanel { Spacing = 8, Children = { heading, frame }, Tag = title }; // the title marks it as a section for Filter
+    }
+
+    /// <summary>
+    /// Shows only the rows of the sections in <paramref name="page"/> that match <paramref name="query"/>
+    /// (a case-insensitive part of a row's text); a section whose title matches keeps all its rows, and
+    /// one with nothing left is hidden. An empty query shows everything. Returns how many rows are shown.
+    /// </summary>
+    public static int Filter(Panel page, string? query)
+    {
+        var q = (query ?? "").Trim();
+        var shown = 0;
+        foreach (var child in page.Children)
+        {
+            if (child is not StackPanel { Tag: string title } section || section.Children.Count < 2) continue;
+            if (section.Children[1] is not Border { Child: StackPanel card }) continue;
+            var all = q.Length == 0 || title.Contains(q, StringComparison.OrdinalIgnoreCase);
+            var first = true;
+            foreach (var row in card.Children.OfType<Border>())
+            {
+                var show = all || (row.Tag as string ?? "").Contains(q, StringComparison.OrdinalIgnoreCase);
+                row.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+                if (!show) continue;
+                row.BorderThickness = new Thickness(0, first ? 0 : 1, 0, 0);
+                first = false;
+                shown++;
+            }
+            section.Visibility = first ? Visibility.Collapsed : Visibility.Visible;
+        }
+        return shown;
+    }
+
+    /// <summary>The text a person can see in <paramref name="element"/> (labels, descriptions, button labels, combobox items, expander headers), for searching.</summary>
+    private static string TextOf(object? element)
+    {
+        var text = new System.Text.StringBuilder();
+        Collect(element, text);
+        return text.ToString();
+    }
+
+    private static void Collect(object? node, System.Text.StringBuilder text)
+    {
+        switch (node)
+        {
+            case null:
+                return;
+            case string s:
+                text.Append(s).Append(' ');
+                return;
+            case TextBlock t:
+                text.Append(t.Text).Append(' ');
+                return;
+            case TextBox box:
+                text.Append(box.Text).Append(' ').Append(box.PlaceholderText).Append(' ');
+                return;
+            case ComboBox combo:
+                foreach (var item in combo.Items) Collect(item, text);
+                return;
+            case Expander expander:
+                Collect(expander.Header, text);
+                Collect(expander.Content, text);
+                return;
+            case Panel panel:
+                foreach (var child in panel.Children) Collect(child, text);
+                return;
+            case Border border:
+                Collect(border.Child, text);
+                return;
+            case ContentControl control:
+                Collect(control.Content, text);
+                return;
+        }
     }
 
     /// <summary>A label (and what it means) on the left, its control on the right.</summary>

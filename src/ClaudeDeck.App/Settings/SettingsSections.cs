@@ -60,7 +60,6 @@ public sealed partial class SettingsPage
     private SettingsSchemaEntry? defaultModeEntry;
     private string? schemaError;
     private readonly List<Action> cardRefresh = [];
-    private AutoSuggestBox? searchBox;
     private string allQuery = "";
     private bool allOnlySet;
     private List<EnvRow> envRows = [];
@@ -443,7 +442,6 @@ public sealed partial class SettingsPage
         var panel = new StackPanel { Spacing = 8 };
         var search = new AutoSuggestBox { PlaceholderText = "Search keys and descriptions", QueryIcon = new SymbolIcon(Symbol.Find), Text = allQuery };
         AutomationProperties.SetName(search, "Search settings");
-        ToolTipService.SetToolTip(search, "Search settings (/)");
         var onlySet = new CheckBox { Content = "Only show set", IsChecked = allOnlySet, VerticalAlignment = VerticalAlignment.Center };
         ToolTipService.SetToolTip(onlySet, "Only the settings this file sets");
         var count = Ui.Text("", "DeckCaptionStyle", wrap: false);
@@ -523,7 +521,6 @@ public sealed partial class SettingsPage
             Filter();
         };
         Filter();
-        searchBox = search;
         return Scrolled(panel);
     }
 

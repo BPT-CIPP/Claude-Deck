@@ -205,14 +205,15 @@ public class HistoryFoldersTests
         // The names outlast the sessions; a session running outside Claude Deck names nothing.
         Assert.Equal(new Dictionary<string, string> { [one] = "Build fixes", [two] = "Ended one" }, HistoryFolders.Titles());
         Assert.Equal("Build fixes", HistoryFolders.View(history, []).Sessions.Single(m => m.SessionId == one).Title);
-        // Tag colors too: each of Claude Deck's own sessions has one; one running outside has none.
-        Assert.Equal(("rose", "slate"), (first.Color, second.Color));
-        Assert.Equal(new Dictionary<string, string> { [one] = "rose", [two] = "slate" }, HistoryFolders.Colors());
+        // Tag colors too: a session with a tag passes it on; one with no tag, or running outside, has none.
+        Assert.Equal("rose", first.Color);
+        Assert.Null(second.Color);
+        Assert.Equal(new Dictionary<string, string> { [one] = "rose" }, HistoryFolders.Colors());
         Assert.Equal("rose", HistoryFolders.View(history, []).Sessions.Single(m => m.SessionId == one).Color);
     }
 
     [Fact]
-    public void A_conversation_keeps_one_of_the_seven_tag_colors_and_an_empty_one_takes_the_tag_away()
+    public void A_conversation_keeps_an_existing_tag_and_an_empty_one_takes_the_tag_away()
     {
         HistoryFolders.SetColor(a, "violet");
         HistoryFolders.SetColors(new Dictionary<string, string?> { [b] = "plaid", ["nope"] = "rose" });
@@ -220,7 +221,7 @@ public class HistoryFoldersTests
         Assert.Equal(("violet", ""), (HistoryFolders.ColorOf(a), HistoryFolders.ColorOf(b)));
         HistoryFolders.SetColor(a, "");
         Assert.Empty(HistoryFolders.Colors());
-        // A file edited by hand: a color that isn't a tag color is left out.
+        // A file edited by hand: a tag that does not exist is left out.
         File.WriteAllText(ColorsFile, $"{{\"{a}\":\"sage\",\"{b}\":\"chartreuse\"}}");
         Assert.Equal(new Dictionary<string, string> { [a] = "sage" }, HistoryFolders.Colors());
     }

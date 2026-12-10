@@ -148,13 +148,14 @@ Shift+Tab, Esc Esc and the rest work as in its terminal. Take the guided tour ag
 
 | Area | What you get |
 | --- | --- |
-| **Sessions** | The session list by lane (*Needs you*, *Working*, *Idle*, *Ended*), each with its status lamp, and the selected session's terminal beside it. Right-click a session for its actions: resume or end, remove, changes, open folder, rename, tag color, copy. Sessions started in other terminals are listed too: read their transcript, end them, or continue them in the window. Ended sessions leave the list after a number of days you choose (**Preferences → Sessions list**); their conversations stay in History. |
-| **History** | Every past conversation, by folder, by date or by tag color, with search. Resume or fork one; check several to move, tag or delete them together, with Undo. The folder filter opens as a tree of the folders holding conversations, each with its count. |
+| **Sessions** | The session list by lane (*Needs you*, *Working*, *Idle*, *Ended*), each with its status lamp, and the selected session's terminal beside it. Right-click a session for its actions: resume or end, remove, changes, open folder, rename, tag, copy. Sessions started in other terminals are listed too: read their transcript, end them, or continue them in the window. Ended sessions leave the list after a number of days you choose (**Preferences → Sessions list**); their conversations stay in History. |
+| **Tags** | Name and color your sessions and conversations. The seven built-in tags can be renamed, recolored (with a color picker), reset or deleted, and you can add your own: in **Preferences → Tags**, or with **New tag...** at the end of any tag menu. Deleting a tag leaves what had it untagged. |
+| **History** | Every past conversation, by folder, by date or by tag, with search. Resume or fork one; check several to move, tag or delete them together, with Undo. The folder filter opens as a tree of the folders holding conversations, each with its count. |
 | **Changes** | The files Claude changed in each turn, with diffs. Restore the files to before a turn, and Undo the restore. |
 | **Claude Code settings** | Your user and project `settings.json` files and `CLAUDE.md`, plugin marketplaces, and MCP servers. Every save backs up the previous file first, and a save is refused if Claude Code changed the file since you opened it. |
 | **Plan usage** | Your 5-hour limit at a glance, and the weekly limits a click away: the same numbers as `/usage` in Claude Code. |
 | **Notifications** | A Windows notification (and optional sound) when a session needs you or finishes. The mascot on the taskbar button and in the title bar sweats while a session works and gets an amber dot when one needs you. |
-| **Search** | **Ctrl+K**: jump to a session, open a conversation or run a command. |
+| **Search** | **Ctrl+K**: jump to a session, open a conversation or run a command. Claude Code settings and Preferences each have their own search box (**/** or **Ctrl+F** goes to it): Settings suggests matching settings and pages and opens them, and Preferences shows only the matching rows. |
 | **Preferences** | Six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude), text, heading and code fonts, whether the mascot animates, your default folder, notifications, and start with Windows. |
 
 ## Keyboard shortcuts
@@ -193,7 +194,7 @@ Every other key in a session's terminal is Claude Code's own.
   argument), and says what it found. The only way past it is **Preferences → Billing → Allow API
   billing**, which is off by default and asks again before it turns on.
 - **Claude Deck's data** is in `%LOCALAPPDATA%\ClaudeDeck`: preferences, the session list, the
-  History index, the folders, names and tag colors you gave conversations, the window's layout,
+  History index, your tags (`tags.json`), the folders, names and tags you gave conversations, the window's layout,
   settings backups, undo copies, its trash and its log (`logs\claude-deck.log`).
 - **Claude Code's files** (`%USERPROFILE%\.claude`) change only when you save in the settings
   editor (after a backup) or delete a conversation from History (moved to Claude Deck's trash, kept

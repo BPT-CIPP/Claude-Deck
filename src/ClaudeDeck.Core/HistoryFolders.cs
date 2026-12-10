@@ -27,7 +27,7 @@ public sealed record HistoryMove(string? SessionId, string? Folder);
 ///   &lt;dataDir&gt;/history-folders.json        { "&lt;sessionId&gt;": "&lt;folder path&gt;" }
 ///   &lt;dataDir&gt;/history-folder-names.json   { "&lt;folder path, lower case&gt;": "&lt;name shown&gt;" }
 ///   &lt;dataDir&gt;/history-titles.json         { "&lt;sessionId&gt;": "&lt;name&gt;" }
-///   &lt;dataDir&gt;/history-colors.json         { "&lt;sessionId&gt;": "&lt;tag color&gt;" }
+///   &lt;dataDir&gt;/history-colors.json         { "&lt;sessionId&gt;": "&lt;tag id&gt;" }
 ///
 /// A folder's name is only what History shows for it: the folder on disk keeps its own name, so
 /// every conversation in it still resumes there and Claude Code's projects/ stays as it is.
@@ -224,36 +224,42 @@ public static partial class HistoryFolders
     }
 
     /// <summary>
-    /// The tag colors sessions were given in Claude Deck, by conversation, so History can show and
+    /// The tags sessions were given in Claude Deck, by conversation, so History can show and
     /// group conversations by them. A conversation that never ran in Claude Deck has none.
     /// </summary>
     public static Dictionary<string, string> Colors()
     {
-        lock (Sync)
-        {
-            var all = ReadMap(ColorsFile(), IsId);
-            // A file edited by hand: a color that isn't one of the seven is left out.
-            return all.Where(e => Launch.Colors.Contains(e.Value)).ToDictionary(e => e.Key, e => e.Value);
-        }
+        lock (Sync) return OfExistingTags(ReadMap(ColorsFile(), IsId));
     }
 
-    /// <summary>The tag color a conversation was given ("" when it has none).</summary>
+    /// <summary>
+    /// A file edited by hand, or a tag deleted since: a color that isn't an existing tag is left out.
+    /// Only what is shown is filtered; the file keeps its entries, so tags that can't be read for a
+    /// moment don't cost the conversations their colors.
+    /// </summary>
+    private static Dictionary<string, string> OfExistingTags(Dictionary<string, string> all)
+    {
+        var tags = Tags.All().Select(t => t.Id).ToHashSet();
+        return all.Where(e => tags.Contains(e.Value)).ToDictionary(e => e.Key, e => e.Value);
+    }
+
+    /// <summary>The tag a conversation was given ("" when it has none).</summary>
     public static string ColorOf(string? sessionId) => sessionId is null ? "" : Colors().GetValueOrDefault(sessionId, "");
 
     /// <summary>
-    /// { sessionId: color }: one of the seven tag colors is kept, anything else (an empty one)
+    /// { sessionId: tag }: an existing tag's id is kept, anything else (an empty one)
     /// takes the tag away. Written only when something changes.
     /// </summary>
     public static Dictionary<string, string> SetColors(IEnumerable<KeyValuePair<string, string?>>? changes)
     {
         lock (Sync)
         {
-            var all = Colors();
+            var all = ReadMap(ColorsFile(), IsId);
             var changed = false;
             foreach (var (id, color) in changes ?? [])
             {
                 if (!IsId(id)) continue;
-                if (color is not null && Launch.Colors.Contains(color))
+                if (color is not null && Tags.Exists(color))
                 {
                     if (all.GetValueOrDefault(id) == color) continue;
                     all[id] = color;
@@ -262,7 +268,7 @@ public static partial class HistoryFolders
                 else if (all.Remove(id)) changed = true;
             }
             if (changed) JsonFiles.WriteAtomic(ColorsFile(), all);
-            return all;
+            return OfExistingTags(all);
         }
     }
 
@@ -271,9 +277,20 @@ public static partial class HistoryFolders
         if (!string.IsNullOrEmpty(sessionId)) SetColors([new(sessionId, color)]);
     }
 
+    /// <summary>Takes a deleted tag off every conversation that had it.</summary>
+    public static void RemoveTag(string tagId)
+    {
+        lock (Sync)
+        {
+            var all = ReadMap(ColorsFile(), IsId);
+            var kept = all.Where(e => e.Value != tagId).ToDictionary(e => e.Key, e => e.Value);
+            if (kept.Count != all.Count) JsonFiles.WriteAtomic(ColorsFile(), kept);
+        }
+    }
+
     public static Dictionary<string, string> PruneColors(IEnumerable<string> sessionIds)
     {
-        lock (Sync) return Keep(Colors(), sessionIds, ColorsFile());
+        lock (Sync) return OfExistingTags(Keep(ReadMap(ColorsFile(), IsId), sessionIds, ColorsFile()));
     }
 
     /// <summary>
@@ -286,7 +303,7 @@ public static partial class HistoryFolders
     /// <summary>
     /// History as the window lists it: every conversation, with the folder it's filed under, the
     /// names folders are shown under, and which are open right now. A conversation is listed under
-    /// the name and tag color its session has in the Sessions view: those of the sessions listed
+    /// the name and tag its session has in the Sessions view: those of the sessions listed
     /// now are noted first (a session can get its conversation after it was named, and /clear
     /// gives it a new one), so they outlast the session.
     /// </summary>

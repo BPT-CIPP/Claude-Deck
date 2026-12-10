@@ -18,7 +18,7 @@ public sealed record SessionView
     public required string Id { get; init; }
     public required string Kind { get; init; }
     public string Name { get; init; } = "";
-    public string Color { get; init; } = "slate";
+    public string Color { get; init; } = "";
     public string? Cwd { get; init; }
     /// <summary>running, exited or failed.</summary>
     public string State { get; init; } = "running";

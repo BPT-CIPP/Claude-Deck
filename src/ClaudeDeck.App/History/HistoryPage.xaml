@@ -25,7 +25,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock Text="History" Style="{StaticResource DeckPageTitleStyle}" VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
             <TextBlock x:Name="CountText" Grid.Column="1" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
-            <!-- How the list is grouped: by folder, by day (newest first), or by tag color. -->
+            <!-- How the list is grouped: by folder, by day (newest first), or by tag. -->
             <SelectorBar x:Name="Modes" Grid.Column="2" VerticalAlignment="Center" SelectionChanged="OnModeChanged">
                 <SelectorBarItem Tag="folders" IsSelected="True" ToolTipService.ToolTip="By folder" AutomationProperties.Name="By folder">
                     <SelectorBarItem.Icon>
@@ -37,7 +37,7 @@
                         <FontIcon Glyph="&#xE823;" />
                     </SelectorBarItem.Icon>
                 </SelectorBarItem>
-                <SelectorBarItem Tag="tags" ToolTipService.ToolTip="By tag color" AutomationProperties.Name="By tag color">
+                <SelectorBarItem Tag="tags" ToolTipService.ToolTip="By tag" AutomationProperties.Name="By tag">
                     <SelectorBarItem.Icon>
                         <FontIcon Glyph="&#xE8EC;" />
                     </SelectorBarItem.Icon>
@@ -111,7 +111,7 @@
             <CommandBar x:Name="BulkBar" Grid.Column="1" DefaultLabelPosition="Right" HorizontalAlignment="Left" Background="Transparent">
                 <AppBarButton x:Name="BulkMove" Icon="MoveToFolder" Label="Move to folder..." Click="OnBulkMove" />
                 <AppBarButton x:Name="BulkPutBack" Icon="Undo" Label="Put back" Click="OnBulkPutBack" ToolTipService.ToolTip="File them back under the folder they were started in" />
-                <AppBarButton x:Name="BulkTag" Icon="Tag" Label="Tag color">
+                <AppBarButton x:Name="BulkTag" Icon="Tag" Label="Tag">
                     <AppBarButton.Flyout>
                         <MenuFlyout x:Name="BulkTagMenu" Opening="OnBulkTagOpening" />
                     </AppBarButton.Flyout>

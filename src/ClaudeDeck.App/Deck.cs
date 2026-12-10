@@ -56,9 +56,9 @@ internal static class Deck
 
     public static string Count(long n) => n >= 1_000_000 ? $"{n / 1_000_000.0:0.#}M" : n >= 1000 ? $"{n / 1000.0:0.#}k" : n.ToString();
 
-    // The seven tag colors, light then dark (the design tokens). Tags are told apart by these
-    // alone, so they stay clear of the lamp colors.
-    private static readonly Dictionary<string, (Color Light, Color Dark)> Tags = new()
+    // The built-in tags' tuned colors, light then dark. A built-in tag shows its pair until its color is changed; they
+    // stay clear of the lamp colors.
+    private static readonly Dictionary<string, (Color Light, Color Dark)> Tuned = new()
     {
         ["slate"] = (Rgb(0x64748B), Rgb(0x94A3B8)),
         ["cyan"] = (Rgb(0x0E7490), Rgb(0x38BDF8)),
@@ -85,35 +85,57 @@ internal static class Deck
         return (Brush)Application.Current.Resources[key];
     }
 
-    /// <summary>"rose" as it is shown: "Rose".</summary>
-    public static string TagName(string color) => color == "" ? "No tag" : char.ToUpperInvariant(color[0]) + color[1..];
-
     /// <summary>
-    /// The seven tag colors as menu items, each with a swatch of its color, the current one checked.
-    /// With <paramref name="none"/>, an item to take the tag away comes last.
+    /// The tags as menu items, each with a swatch of its color and the current one checked, then
+    /// "No tag" and "New tag...". The last asks for a name and color in a dialog over
+    /// <paramref name="owner"/>, then picks the tag it made. With <paramref name="mixed"/> (several
+    /// conversations that don't share one tag) nothing is checked.
     /// </summary>
-    public static IEnumerable<MenuFlyoutItemBase> TagItems(string? current, ElementTheme theme, Action<string> pick, bool none = false)
+    public static IEnumerable<MenuFlyoutItemBase> TagItems(string? current, ElementTheme theme, Action<string> pick, FrameworkElement owner, bool mixed = false)
     {
-        foreach (var color in Launch.Colors)
+        foreach (var tag in Tags.All())
         {
             var item = new RadioMenuFlyoutItem
             {
-                Text = TagName(color), GroupName = "tag", IsChecked = current == color,
-                Icon = new FontIcon { Glyph = "", Foreground = TagBrush(color, theme) },
+                Text = tag.Name, GroupName = "tag", IsChecked = current == tag.Id,
+                Icon = new FontIcon { Glyph = "\uE91F", Foreground = TagBrush(tag.Id, theme) },
             };
-            item.Click += (_, _) => pick(color);
+            item.Click += (_, _) => pick(tag.Id);
             yield return item;
         }
-        if (!none) yield break;
         yield return new MenuFlyoutSeparator();
-        var clear = new MenuFlyoutItem { Text = "No tag" };
+        var clear = new RadioMenuFlyoutItem { Text = "No tag", GroupName = "tag", IsChecked = !mixed && !Tags.Exists(current) };
         clear.Click += (_, _) => pick("");
         yield return clear;
+        var create = new MenuFlyoutItem { Text = "New tag...", Icon = new FontIcon { Glyph = "\uE710" } };
+        create.Click += async (_, _) =>
+        {
+            if (await TagDialog.Show(owner) is { } made) pick(made.Id);
+        };
+        yield return create;
     }
 
-    public static Brush TagBrush(string color, ElementTheme theme)
+    /// <summary>
+    /// The tag's color as shown: its own when it has one, otherwise the tuned pair of a built-in
+    /// tag for the theme. A tag that doesn't exist has none (a transparent brush).
+    /// </summary>
+    public static Color TagColor(string? id, ElementTheme theme)
     {
-        var (light, dark) = Tags.GetValueOrDefault(color, Tags["slate"]);
-        return new SolidColorBrush(theme == ElementTheme.Dark ? dark : light);
+        if (Tags.Find(id) is not { } tag) return Color.FromArgb(0, 0, 0, 0);
+        if (tag.Color is { } hex) return Rgb(Convert.ToInt32(hex[1..], 16));
+        var (light, dark) = Tuned.GetValueOrDefault(tag.Id, Tuned["slate"]);
+        return theme == ElementTheme.Dark ? dark : light;
     }
+
+    public static Brush TagBrush(string? id, ElementTheme theme) => new SolidColorBrush(TagColor(id, theme));
+
+    /// <summary>
+    /// A round swatch of the tag's color with a hairline outline, so a color close to the surface
+    /// still shows; no tag is drawn as an empty ring.
+    /// </summary>
+    public static Microsoft.UI.Xaml.Shapes.Ellipse Swatch(string? id, ElementTheme theme, double size) => new()
+    {
+        Width = size, Height = size, Fill = TagBrush(id, theme), VerticalAlignment = VerticalAlignment.Center,
+        Stroke = ThemeBrush("DeckBorderStrongBrush", theme), StrokeThickness = 1,
+    };
 }
