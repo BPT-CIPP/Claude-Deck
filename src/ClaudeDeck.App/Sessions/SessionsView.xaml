@@ -81,7 +81,7 @@
 
             <ListView x:Name="List" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True"
                       ItemClick="OnRowClick" SelectionChanged="OnSelectionChanged" KeyDown="OnListKey"
-                      ContainerContentChanging="OnRowContainer" AutomationProperties.Name="Sessions">
+                      ContainerContentChanging="OnRowContainer" ContextRequested="OnRowContext" AutomationProperties.Name="Sessions">
                 <ListView.GroupStyle>
                     <GroupStyle HidesIfEmpty="True">
                         <GroupStyle.HeaderTemplate>

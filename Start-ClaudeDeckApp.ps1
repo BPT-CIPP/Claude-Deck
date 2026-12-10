@@ -5,8 +5,9 @@
 
 .DESCRIPTION
     Claude Deck is a Windows program built from this folder: ClaudeDeck.exe, in the "app" folder
-    beside this script. With no switches, this script builds it if it has not been built yet,
-    then starts it. Starting it again while it runs shows the window that is already open.
+    beside this script. With no switches, this script builds it if it has not been built yet, or
+    builds it again if its source changed since the last build (unless it is running), then
+    starts it. Starting it again while it runs shows the window that is already open.
 
     To set Claude Deck up on a PC, run this once with -Install.
 
@@ -73,6 +74,10 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $project = Join-Path $root 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'
 $appDir = Join-Path $root 'app'
 $exe = Join-Path $appDir 'ClaudeDeck.exe'
+# Written after each build, dated when that build started: source changed after it is newer.
+$stamp = Join-Path $appDir 'built-from-source.txt'
+# What the program is built from: its two projects, and the files they take from public\.
+$sources = @((Join-Path $root 'src\ClaudeDeck.App'), (Join-Path $root 'src\ClaudeDeck.Core'), (Join-Path $root 'public\vendor'), (Join-Path $root 'public\icons'), (Join-Path $root 'package.json'))
 $icon = Join-Path $root 'public\icons\claude-deck.ico'
 $powershellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $dataDir = Join-Path $env:LOCALAPPDATA 'ClaudeDeck'
@@ -182,13 +187,30 @@ function Build-Deck {
         throw 'Claude Deck is running, so its files are in use. Close it (its sessions can be resumed afterwards), then run this again.'
     }
     Write-Output 'Building Claude Deck. The first build downloads the Windows App SDK from nuget.org and can take a few minutes.'
+    $started = Get-Date
     # The output folder is given with a separator at its end: the build joins some file names
     # straight onto it, and without one they land beside the folder (appApp.xbf) and the program
     # starts with no window.
     & $dotnet build $project -c Release -o ($appDir + '/') --nologo -v q
     if ($LASTEXITCODE -ne 0) { throw "The build did not finish (dotnet build exit code $LASTEXITCODE). The lines above say why." }
     if (-not (Test-Path -LiteralPath $exe)) { throw "The build finished, but $exe is missing." }
+    # Dated when the build started, so a file saved while it ran still counts as changed next time.
+    Set-Content -LiteralPath $stamp -Value 'Claude Deck was last built from its source at the time of this file.' -Encoding ASCII
+    (Get-Item -LiteralPath $stamp).LastWriteTime = $started
     Write-Output "Built $exe"
+}
+
+# True when a file the program is built from changed after the last build (or none is recorded).
+function Test-DeckOutdated {
+    if (-not (Test-Path -LiteralPath $stamp)) { return $true }
+    $built = (Get-Item -LiteralPath $stamp).LastWriteTimeUtc
+    foreach ($source in $sources) {
+        $newer = Get-ChildItem -LiteralPath $source -Recurse -File -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.LastWriteTimeUtc -gt $built } |
+            Select-Object -First 1
+        if ($newer) { return $true }
+    }
+    return $false
 }
 
 function Start-Deck {
@@ -299,4 +321,12 @@ if ($Build) {
     return
 }
 
+if ((Test-Path -LiteralPath $exe) -and (Test-DeckOutdated)) {
+    if ((Get-RunningDeck).Count -gt 0) {
+        Write-Warning 'Claude Deck changed since it was built, but it is running, so it was not built again. Close it and run this again to build and start the new version.'
+    } else {
+        Write-Output 'Claude Deck changed since it was built. Building it again.'
+        Build-Deck
+    }
+}
 Start-Deck

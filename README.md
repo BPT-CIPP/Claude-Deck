@@ -49,8 +49,9 @@ then install again. Whoever manages Defender on your PC can tell you which folde
 
 ```powershell
 .\Start-ClaudeDeckApp.ps1 -Install          # checks what it needs, builds, makes the shortcuts, starts it
-.\Start-ClaudeDeckApp.ps1                   # starts it (builds first if it hasn't been built)
-.\Start-ClaudeDeckApp.ps1 -Build            # builds again after the source changed (close Claude Deck first)
+.\Start-ClaudeDeckApp.ps1                   # starts it; builds first if it hasn't been built or its source changed
+                                            # (close Claude Deck first for that; the shortcuts start it without building)
+.\Start-ClaudeDeckApp.ps1 -Build            # builds again, whether or not anything changed (close Claude Deck first)
 .\Start-ClaudeDeckApp.ps1 -InstallStartup   # starts it each time you sign in (also a switch in Preferences)
 .\Start-ClaudeDeckApp.ps1 -Uninstall        # removes the shortcuts; keeps your data and the built program
 ```

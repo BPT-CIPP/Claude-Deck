@@ -46,6 +46,7 @@ dotnet test ClaudeDeck.sln                          # the C# tests (the stand-in
 powershell -NoProfile -File tools\smoke-app.ps1     # runs the real window unattended against a throwaway data
                                                     # folder and saves pictures of it; sends no prompt, clicks nothing
 .\Start-ClaudeDeckApp.ps1 -Build                    # builds the program into app\ (close Claude Deck first)
+.\Start-ClaudeDeckApp.ps1                           # starts it, building first when the source changed since the last build
 ```
 
 ## Where everything is

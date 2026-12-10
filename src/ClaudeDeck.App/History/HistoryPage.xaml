@@ -55,7 +55,39 @@
             </Grid.ColumnDefinitions>
             <AutoSuggestBox x:Name="SearchBox" PlaceholderText="Search titles, prompts, folders and IDs" QueryIcon="Find" TextChanged="OnSearchChanged"
                             ToolTipService.ToolTip="Search History (/)" AutomationProperties.Name="Search History" />
-            <ComboBox x:Name="FolderBox" Grid.Column="1" MinWidth="180" MaxWidth="260" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Folder" />
+            <!-- The folder filter: a tree of the folders that hold conversations, from the default
+                 folder down. A folder's count shows the titles of its conversations on hover. -->
+            <DropDownButton x:Name="FolderButton" Grid.Column="1" MinWidth="180" MaxWidth="260" HorizontalContentAlignment="Left" AutomationProperties.Name="Folder">
+                <TextBlock x:Name="FolderText" Text="All folders" TextTrimming="CharacterEllipsis" />
+                <DropDownButton.Flyout>
+                    <Flyout x:Name="FolderFlyout" Placement="BottomEdgeAlignedLeft" Opening="OnFolderFlyoutOpening">
+                        <StackPanel Width="380" Spacing="4">
+                            <Button x:Name="AllFoldersButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Click="OnAllFolders" />
+                            <TreeView x:Name="FolderTree" SelectionMode="None" ItemInvoked="OnFolderInvoked" MaxHeight="440" AutomationProperties.Name="Folders">
+                                <TreeView.ItemTemplate>
+                                    <DataTemplate x:DataType="local:FolderNode">
+                                        <TreeViewItem ItemsSource="{x:Bind Children}" IsExpanded="{x:Bind Expanded}" AutomationProperties.Name="{x:Bind Narration}">
+                                            <Grid ColumnSpacing="8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <FontIcon Glyph="&#xE8B7;" FontSize="14" Foreground="{ThemeResource DeckTextSecondaryBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{x:Bind Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTipService.ToolTip="{x:Bind Path}" />
+                                                <!-- The pill: how many conversations are filed right in this folder. -->
+                                                <Button Grid.Column="2" Content="{x:Bind Count}" Visibility="{x:Bind PillVisibility}" Padding="8,0,8,0" MinHeight="20" MinWidth="28"
+                                                        CornerRadius="10" FontSize="12" VerticalAlignment="Center" PointerEntered="OnPillEntered" PointerExited="OnPillExited" Click="OnPillClick"
+                                                        AutomationProperties.Name="{x:Bind PillName}" />
+                                            </Grid>
+                                        </TreeViewItem>
+                                    </DataTemplate>
+                                </TreeView.ItemTemplate>
+                            </TreeView>
+                        </StackPanel>
+                    </Flyout>
+                </DropDownButton.Flyout>
+            </DropDownButton>
             <ComboBox x:Name="SortBox" Grid.Column="2" MinWidth="150" SelectedIndex="0" SelectionChanged="OnFilterChanged" AutomationProperties.Name="Sort by">
                 <ComboBoxItem Content="Most recent" />
                 <ComboBoxItem Content="Most prompts" />
@@ -100,7 +132,7 @@
 
             <Grid>
                 <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Top" />
-                <ListView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped"
+                <ListView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowContext"
                           CanDragItems="False" AutomationProperties.Name="Conversations" Padding="8,0,0,0">
                     <ListView.GroupStyle>
                         <GroupStyle HidesIfEmpty="False">

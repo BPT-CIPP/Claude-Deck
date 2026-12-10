@@ -50,6 +50,32 @@ public class HistoryFoldersTests
     }
 
     [Fact]
+    public void The_folder_tree_starts_at_the_default_folder_and_holds_only_folders_with_conversations()
+    {
+        HistoryEntry At(string? folder, long updated) => new(new Conversation { SessionId = Guid.NewGuid().ToString(), UpdatedAt = updated }, null, folder, null);
+        var older = At(@"C:\code\a", 1);
+        var newer = At(@"c:\CODE\A\", 2); // the same folder, cased and ended differently
+        var entries = new[]
+        {
+            older, newer, At(@"C:\code\a\b", 3), At(@"C:\code\x\y\z", 4), At(@"C:\code", 5),
+            At(@"D:\other\proj", 6), At(@"C:\Users\me\tmp", 7), At(null, 8), At(@"\\server\share\team", 9),
+        };
+
+        var tree = HistoryFolders.Tree(entries, @"C:\code\");
+
+        string Shape(FolderBranch b) => $"{b.Name}={b.Entries.Count}" + (b.Children.Count == 0 ? "" : "[" + string.Join(",", b.Children.Select(Shape)) + "]");
+        // The default folder first; inside it, a folder leading to just one other is joined with it.
+        // Elsewhere, folders from their drive (or network share) down, joined the same way. No folder: left out.
+        Assert.Equal([@"C:\code=1[a=2[b=1],x\y\z=1]", @"C:\Users\me\tmp=1", @"D:\other\proj=1", @"\\server\share\team=1"], tree.Select(Shape));
+        Assert.Equal([newer, older], tree[0].Children[0].Entries); // most recent first
+        Assert.Equal([@"C:\code", @"C:\code\a", @"C:\code\a\b", @"C:\code\x\y\z", @"C:\Users\me\tmp", @"D:\other\proj", @"\\server\share\team"],
+            new[] { tree[0], tree[0].Children[0], tree[0].Children[0].Children[0], tree[0].Children[1], tree[1], tree[2], tree[3] }.Select(b => b.Path));
+
+        // No default folder (or none of it in History): every folder from its drive down.
+        Assert.Equal([@"C:=0[code=1[a=2[b=1],x\y\z=1],Users\me\tmp=1]", @"D:\other\proj=1", @"\\server\share\team=1"], HistoryFolders.Tree(entries, null).Select(Shape));
+    }
+
+    [Fact]
     public void A_conversation_is_filed_where_it_was_started_until_it_is_moved_and_can_be_put_back()
     {
         Assert.Equal([(@"C:\work\demo", null), (@"C:\work\other", null), (null, null)], HistoryFolders.Annotate(sessions).Select(m => (m.Folder, m.MovedFrom)));

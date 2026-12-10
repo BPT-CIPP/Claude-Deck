@@ -56,7 +56,8 @@ src/ClaudeDeck.App/         the window
   Sessions/                 the Sessions view, the session row, the New session dialog
   History/, Changes/, Settings/   those pages
   PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
-                            (notifications, taskbar icon), Themes, Ui, Deck (shared services)
+                            (notifications, taskbar icon), MascotIcons (the mascot's icons and the
+                            title bar's sweat drops), Themes, Ui, Deck (shared services)
   Controls/                 StatusLamp, PaneSplitter
   Themes/DesignTokens.xaml  every colour, size and text style
   Web/                      the terminal pane's page

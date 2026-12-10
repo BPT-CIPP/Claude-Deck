@@ -13,6 +13,32 @@ internal static class Ui
     public static TextBlock Text(string text, string style = "DeckBodyStyle", bool wrap = true) =>
         new() { Text = text, Style = Style(style), TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap };
 
+    /// <summary>
+    /// A list's row menu, asked for by right-click, the Menu key or Shift+F10: <paramref name="menuFor"/>
+    /// gets the row's item (and selects it, so the page and the menu are about the same one), and
+    /// the menu opens where the pointer is, or at the row when asked by keyboard.
+    /// </summary>
+    public static void RowMenu(ListViewBase list, Microsoft.UI.Xaml.Input.ContextRequestedEventArgs args, Func<object, MenuFlyout?> menuFor)
+    {
+        var at = args.OriginalSource as DependencyObject;
+        while (at is not null and not ListViewItem) at = VisualTreeHelper.GetParent(at);
+        if (at is not ListViewItem container || list.ItemFromContainer(container) is not { } item) return;
+        args.Handled = true;
+        if (menuFor(item) is not { } menu) return;
+        if (args.TryGetPosition(container, out var point)) menu.ShowAt(container, new Microsoft.UI.Xaml.Controls.Primitives.FlyoutShowOptions { Position = point });
+        else menu.ShowAt(container);
+    }
+
+    /// <summary>A menu item that runs <paramref name="action"/>, with an optional icon glyph, shortcut text and reason it's off.</summary>
+    public static MenuFlyoutItem MenuItem(string text, Action action, bool enabled = true, string? keys = null, string? whyDisabled = null, string? glyph = null)
+    {
+        var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled, KeyboardAcceleratorTextOverride = keys ?? "" };
+        if (glyph is not null) item.Icon = new FontIcon { Glyph = glyph };
+        if (!enabled && whyDisabled is not null) ToolTipService.SetToolTip(item, whyDisabled);
+        item.Click += (_, _) => action();
+        return item;
+    }
+
     /// <summary>A section: its title, then a bordered card of rows separated by hairlines.</summary>
     public static StackPanel Section(string title, params FrameworkElement[] rows)
     {

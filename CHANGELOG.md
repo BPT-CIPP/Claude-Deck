@@ -12,13 +12,19 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
 - **Claude Deck as a native Windows program.** A C# rewrite with a WinUI 3 window, in which every
   session is Claude Code's own terminal interface, so sessions work as they do in any terminal and
   gain Claude Code's new features as it updates. Around the terminal the window keeps the session
-  list by lane with its status lamps, sessions started in other terminals (listed, read as a
-  transcript, ended or continued in the window), Windows notifications and the taskbar icon's
-  states, History (by folder, by date or by tag color; search; check conversations to move, tag or
-  delete them together, with Undo; resume, fork), the change timeline (diffs, restore, undo), the
+  list by lane with its status lamps (right-click a session for its actions: resume or end,
+  remove, changes, open folder, rename, tag color, copy), sessions started in other terminals (listed, read as a
+  transcript, ended or continued in the window), Windows notifications, the mascot on the taskbar
+  button and in the title bar (it sweats while a session works and gets an amber dot when one needs
+  you), History (by folder, by date or by tag color; search; check conversations to move, tag or
+  delete them together, with Undo; resume, fork; right-click a conversation for its actions; a
+  folder filter that opens as a tree of the folders holding conversations, from your default
+  folder down, each with its count, which lists its conversations' titles on hover), the
+  change timeline (diffs, restore, undo), the
   Claude Code settings editor (settings files, CLAUDE.md, plugin marketplaces, MCP servers), plan
   usage (the 5-hour limit at a glance, the weekly limits a click away), Ctrl+K search, a guided
-  tour, and Preferences with six themes and three font choices. Install it with `Start-ClaudeDeckApp.ps1 -Install`; see
+  tour, and Preferences with six themes and three font choices. Install it with `Start-ClaudeDeckApp.ps1 -Install`
+  (run without switches, the script builds it again first when its source changed); see
   **The native app** in the README. It reads the same data folder as the browser version, which
   stays as it is: use one or the other at a time.
 - **The native app is built on your own PC**, into `app\` beside the source. On a managed PC, keep

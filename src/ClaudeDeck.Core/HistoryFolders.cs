@@ -354,4 +354,82 @@ public static partial class HistoryFolders
         PruneTitles(known);
         PruneColors(known);
     }
+
+    /// <summary>
+    /// History's folders as a tree, built from where conversations are filed (the disk is not
+    /// read): <paramref name="root"/> first (the default folder), then every other folder that holds
+    /// conversations, from its drive down. Only folders that hold conversations, or lead to ones
+    /// that do, are in it, and a folder that holds none and leads to just one other is shown joined
+    /// with it ("Apps\claude-deck"). Folders and their conversations are in order: names A to Z,
+    /// conversations most recent first.
+    /// </summary>
+    public static List<FolderBranch> Tree(IEnumerable<HistoryEntry> entries, string? root)
+    {
+        var top = Trimmed(root);
+        var under = new Branch(top, top);
+        var elsewhere = new Branch("", "");
+        foreach (var entry in entries)
+        {
+            if (entry.Folder is not { Length: > 0 } folder) continue;
+            var path = Trimmed(folder);
+            if (top != "" && (path.Equals(top, StringComparison.OrdinalIgnoreCase) || path.StartsWith(top + "\\", StringComparison.OrdinalIgnoreCase)))
+                under.Add(path[top.Length..], entry);
+            else elsewhere.Add(path, entry);
+        }
+        var tree = new List<FolderBranch>();
+        if (under.Entries.Count > 0 || under.Kids.Count > 0) tree.Add(under.Freeze(join: false));
+        tree.AddRange(elsewhere.Ordered().Select(kid => kid.Freeze(join: true)));
+        return tree;
+    }
+
+    /// <summary>A path with "/" as "\" and no separator at its end, except "\\" at the start of a network path.</summary>
+    private static string Trimmed(string? path) => (path ?? "").Trim().Replace('/', '\\').TrimEnd('\\');
+
+    private sealed class Branch(string name, string path)
+    {
+        public readonly List<HistoryEntry> Entries = [];
+        public readonly Dictionary<string, Branch> Kids = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Files an entry under the folders in <paramref name="rest"/>, below this one.</summary>
+        public void Add(string rest, HistoryEntry entry)
+        {
+            // A network path keeps its leading "\\" on the first folder below it.
+            var lead = path == "" && rest.StartsWith(@"\\") ? @"\\" : "";
+            var parts = rest.Split('\\', StringSplitOptions.RemoveEmptyEntries);
+            var at = this;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                if (!at.Kids.TryGetValue(parts[i], out var kid))
+                    at.Kids[parts[i]] = kid = new Branch((i == 0 ? lead : "") + parts[i], at == this && path == "" ? lead + parts[i] : $"{at.Path}\\{parts[i]}");
+                at = kid;
+            }
+            at.Entries.Add(entry);
+        }
+
+        public string Path => path;
+
+        public IEnumerable<Branch> Ordered() => Kids.Values.OrderBy(k => k.Name, StringComparer.OrdinalIgnoreCase);
+
+        private string Name => name;
+
+        public FolderBranch Freeze(bool join)
+        {
+            var at = this;
+            var shown = name;
+            while (join && at.Entries.Count == 0 && at.Kids.Count == 1)
+            {
+                at = at.Kids.Values.First();
+                shown += "\\" + at.Name;
+            }
+            return new FolderBranch(shown, at.Path,
+                at.Entries.OrderByDescending(e => e.Meta.UpdatedAt ?? 0).ToList(),
+                at.Ordered().Select(kid => kid.Freeze(join: true)).ToList());
+        }
+    }
 }
+
+/// <summary>
+/// One folder of History's folder tree: the name shown (one folder, or several joined), its full
+/// path, the conversations filed right in it, and the folders below it that hold some.
+/// </summary>
+public sealed record FolderBranch(string Name, string Path, List<HistoryEntry> Entries, List<FolderBranch> Children);

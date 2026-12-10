@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
@@ -64,6 +66,31 @@ public sealed class ConversationRow : INotifyPropertyChanged
     }
 }
 
+/// <summary>A folder of the folder filter's tree, with how many conversations are filed right in it.</summary>
+public sealed class FolderNode
+{
+    internal FolderNode(FolderBranch branch, bool expanded)
+    {
+        Branch = branch;
+        Expanded = expanded;
+        Children = branch.Children.Select(c => new FolderNode(c, false)).ToList();
+        var n = branch.Entries.Count;
+        var noun = n == 1 ? "conversation" : "conversations";
+        Narration = n == 0 ? branch.Name : $"{branch.Name}, {n} {noun}";
+        PillName = $"{n} {noun} in {branch.Name}. Show their titles.";
+    }
+
+    internal FolderBranch Branch { get; }
+    public string Name => Branch.Name;
+    public string Path => Branch.Path;
+    public List<FolderNode> Children { get; }
+    public bool Expanded { get; }
+    public string Count => Branch.Entries.Count.ToString();
+    public Visibility PillVisibility => Branch.Entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    public string Narration { get; }
+    public string PillName { get; }
+}
+
 /// <summary>A folder, a day or a tag color with its conversations. Clicking its heading folds it away.</summary>
 public sealed class ConversationGroup(string key, string name, bool isFolder, Brush? swatch = null) : ObservableCollection<ConversationRow>
 {
@@ -103,8 +130,13 @@ public sealed class ConversationGroup(string key, string name, bool isFolder, Br
 /// </summary>
 public sealed partial class HistoryPage : UserControl
 {
-    private const string AllFolders = "All folders";
+    /// <summary>The most titles a folder's count lists on hover; the rest are a click away.</summary>
+    private const int MaxTitles = 12;
     private readonly ObservableCollection<ConversationGroup> groups = [];
+    // The folder chosen in the folder filter (it and the folders in it are shown); null shows all.
+    private string? folderFilter;
+    private Flyout? titles;
+    private FolderNode? titlesOf;
     private readonly HashSet<string> collapsed = new(StringComparer.OrdinalIgnoreCase);
     // Checked conversations, by session id: kept across a reload, a search or a change of view.
     private readonly HashSet<string> checkedIds = [];
@@ -145,8 +177,9 @@ public sealed partial class HistoryPage : UserControl
     public void Select(string sessionId)
     {
         SearchBox.Text = "";
-        FolderBox.SelectedIndex = 0;
+        folderFilter = null;
         selectedId = sessionId;
+        ShowFolderButton();
         Show();
     }
 
@@ -172,20 +205,21 @@ public sealed partial class HistoryPage : UserControl
         Busy.Visibility = Visibility.Collapsed;
         // A checked conversation that was deleted or is gone is no longer checked.
         checkedIds.IntersectWith(view.Sessions.Select(s => s.SessionId));
-
-        filling = true;
-        var chosen = FolderBox.SelectedItem as string;
-        FolderBox.Items.Clear();
-        FolderBox.Items.Add(AllFolders);
-        foreach (var folder in view.Sessions.Select(s => s.Folder).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.OrdinalIgnoreCase)) FolderBox.Items.Add(folder);
-        FolderBox.SelectedItem = chosen is not null && FolderBox.Items.Contains(chosen) ? chosen : AllFolders;
-        filling = false;
+        ShowFolderButton();
         Show();
+    }
+
+    /// <summary>In the chosen folder, or a folder inside it.</summary>
+    private static bool InFolder(string? folder, string chosen)
+    {
+        if (folder is null) return false;
+        var path = folder.Replace('/', '\\').TrimEnd('\\');
+        return path.Equals(chosen, StringComparison.OrdinalIgnoreCase) || path.StartsWith(chosen + "\\", StringComparison.OrdinalIgnoreCase);
     }
 
     private bool Matches(HistoryEntry e, string query)
     {
-        if (FolderBox.SelectedItem is string folder && folder != AllFolders && !string.Equals(e.Folder, folder, StringComparison.OrdinalIgnoreCase)) return false;
+        if (folderFilter is not null && !InFolder(e.Folder, folderFilter)) return false;
         if (query == "") return true;
         var m = e.Meta;
         var name = e.Folder is null ? null : HistoryFolders.NameOf(e.Folder, view.FolderNames);
@@ -273,8 +307,149 @@ public sealed partial class HistoryPage : UserControl
             return;
         }
         SearchBox.Text = "";
-        FolderBox.SelectedItem = AllFolders;
+        folderFilter = null;
+        ShowFolderButton();
         Show();
+    }
+
+    // ---- the folder filter ---------------------------------------------------------------------
+    private void ShowFolderButton()
+    {
+        var name = folderFilter is null ? "All folders"
+            : HistoryFolders.NameOf(folderFilter, view.FolderNames) is { Length: > 0 } given ? given
+            : Path.GetFileName(folderFilter) is { Length: > 0 } last ? last : folderFilter;
+        FolderText.Text = name;
+        ToolTipService.SetToolTip(FolderButton, folderFilter ?? "Show one folder's conversations, and those of the folders in it");
+        AutomationProperties.SetName(FolderButton, $"Folder: {name}");
+    }
+
+    /// <summary>The tree is made each time it opens, from the conversations History has now.</summary>
+    private void OnFolderFlyoutOpening(object? sender, object e)
+    {
+        AllFoldersButton.Content = $"All folders ({view.Sessions.Count:N0})";
+        var root = Prefs.Load().Text("defaultFolder").Replace('/', '\\').TrimEnd('\\');
+        FolderTree.ItemsSource = HistoryFolders.Tree(view.Sessions, root)
+            .Select(branch => new FolderNode(branch, expanded: root != "" && branch.Path.Equals(root, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+    }
+
+    private void OnAllFolders(object sender, RoutedEventArgs e) => SetFolder(null);
+
+    private void OnFolderInvoked(TreeView sender, TreeViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItem is FolderNode node) SetFolder(node.Path);
+    }
+
+    private void SetFolder(string? folder)
+    {
+        FolderFlyout.Hide();
+        titles?.Hide();
+        folderFilter = folder;
+        ShowFolderButton();
+        Show();
+    }
+
+    // The pill: hovering it lists the titles of the folder's conversations, clicking it (or Enter) too.
+    // Opened by hover, the list stays while the pointer is on the pill or on the list, and closes a
+    // moment after it is on neither (the moment lets the pointer cross from one to the other).
+    // WinUI's own "dismiss on pointer move away" doesn't act for a flyout opened inside another.
+    private bool overPill, overTitles, titlesByHover;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? titlesTimer;
+
+    private void OnPillEntered(object sender, PointerRoutedEventArgs e)
+    {
+        overPill = true;
+        ShowTitles(sender, byHover: true);
+    }
+
+    private void OnPillExited(object sender, PointerRoutedEventArgs e)
+    {
+        overPill = false;
+        CloseTitlesSoon();
+    }
+
+    private void OnPillClick(object sender, RoutedEventArgs e) => ShowTitles(sender, byHover: false);
+
+    private void CloseTitlesSoon()
+    {
+        if (titlesTimer is null)
+        {
+            titlesTimer = DispatcherQueue.CreateTimer();
+            titlesTimer.Interval = TimeSpan.FromMilliseconds(250);
+            titlesTimer.IsRepeating = false;
+            titlesTimer.Tick += (_, _) =>
+            {
+                if (titlesByHover && !overPill && !overTitles) titles?.Hide();
+            };
+        }
+        titlesTimer.Stop();
+        titlesTimer.Start();
+    }
+
+    private void ShowTitles(object sender, bool byHover)
+    {
+        if (sender is not FrameworkElement { DataContext: FolderNode node } pill) return;
+        if (titles is { IsOpen: true } && titlesOf == node)
+        {
+            // Clicked while open by hover: it stays until dismissed, as a clicked one does.
+            if (!byHover) titlesByHover = false;
+            return;
+        }
+        titles?.Hide();
+        var flyout = new Flyout();
+        // A background, so the whole list (not only its text) counts as being on it.
+        var list = new StackPanel { MinWidth = 240, MaxWidth = 420, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        list.PointerEntered += (_, _) => overTitles = true;
+        list.PointerExited += (_, _) =>
+        {
+            overTitles = false;
+            CloseTitlesSoon();
+        };
+        flyout.Closed += (_, _) =>
+        {
+            if (titles == flyout) overTitles = false;
+        };
+        list.Children.Add(Ui.Text(node.Path, "DeckCaptionStyle"));
+        foreach (var entry in node.Branch.Entries.Take(MaxTitles))
+        {
+            var title = entry.Title ?? entry.Meta.Title ?? "Untitled conversation";
+            var open = new Button
+            {
+                Content = new TextBlock { Text = title, TextTrimming = TextTrimming.CharacterEllipsis },
+                HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
+                Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(8, 4, 8, 4),
+            };
+            ToolTipService.SetToolTip(open, title);
+            var id = entry.SessionId;
+            open.Click += (_, _) => OpenConversation(node.Path, id);
+            list.Children.Add(open);
+        }
+        var more = node.Branch.Entries.Count - MaxTitles;
+        if (more > 0)
+        {
+            var all = new HyperlinkButton { Content = $"Show all {node.Branch.Entries.Count} in this folder" };
+            all.Click += (_, _) => SetFolder(node.Path);
+            list.Children.Add(all);
+        }
+        flyout.Content = list;
+        titles = flyout;
+        titlesOf = node;
+        titlesByHover = byHover;
+        // By hover it doesn't take the keyboard, so the tree keeps it; by click it does.
+        flyout.ShowAt(pill, new FlyoutShowOptions { ShowMode = byHover ? FlyoutShowMode.Transient : FlyoutShowMode.Standard, Placement = FlyoutPlacementMode.RightEdgeAlignedTop });
+    }
+
+    /// <summary>A title chosen from a folder's count: that folder is shown, with the conversation selected.</summary>
+    private void OpenConversation(string folder, string sessionId)
+    {
+        titles?.Hide();
+        FolderFlyout.Hide();
+        SearchBox.Text = "";
+        folderFilter = folder;
+        selectedId = sessionId;
+        ShowFolderButton();
+        Show();
+        if (List.SelectedItem is { } row) List.ScrollIntoView(row);
     }
 
     private void OnRescan(object sender, RoutedEventArgs e) => Reload(rebuild: true);
@@ -431,22 +606,44 @@ public sealed partial class HistoryPage : UserControl
     private void OnMoreOpening(object? sender, object e)
     {
         MoreMenu.Items.Clear();
-        if (Selected is not { } entry) return;
-        void Item(string text, Action action)
+        if (Selected is { } entry) FillMenu(MoreMenu.Items, entry, previewActions: false);
+    }
+
+    /// <summary>
+    /// Right-click (or the Menu key, or Shift+F10) on a conversation: it is selected, and a menu
+    /// offers what the preview offers for it, its buttons first and then the More menu's items.
+    /// </summary>
+    private void OnRowContext(UIElement sender, ContextRequestedEventArgs args) => Ui.RowMenu(List, args, item =>
+    {
+        if (item is not ConversationRow row) return null;
+        List.SelectedItem = row;
+        if (Selected is not { } entry || entry.SessionId != row.Entry.SessionId) return null;
+        var menu = new MenuFlyout();
+        FillMenu(menu.Items, entry, previewActions: true);
+        return menu;
+    });
+
+    /// <summary>A conversation's menu: the preview's buttons when asked for (the row menu), then the More menu's items.</summary>
+    private void FillMenu(IList<MenuFlyoutItemBase> items, HistoryEntry entry, bool previewActions)
+    {
+        void Item(string text, Action action, string? glyph = null) => items.Add(Ui.MenuItem(text, action, glyph: glyph));
+        if (previewActions)
         {
-            var item = new MenuFlyoutItem { Text = text };
-            item.Click += (_, _) => action();
-            MoreMenu.Items.Add(item);
+            Item(view.Live.Contains(entry.SessionId) ? "Go to session" : "Resume here", () => OnResume(this, new RoutedEventArgs()), "\uE768");
+            Item("Fork a copy", () => OnFork(this, new RoutedEventArgs()), "\uE8C8");
+            Item("Changes", () => OnChanges(this, new RoutedEventArgs()), "\uE8AB");
+            Item("Open folder", () => OnOpenFolder(this, new RoutedEventArgs()), "\uE8DA");
+            items.Add(new MenuFlyoutSeparator());
         }
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(entry.SessionId)));
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
-        MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        items.Add(new MenuFlyoutSeparator());
         var tag = new MenuFlyoutSubItem { Text = "Tag color" };
         foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), none: true)) tag.Items.Add(item);
-        MoreMenu.Items.Add(tag);
+        items.Add(tag);
         Item("Move to folder...", () => _ = MoveTo([entry]));
         if (entry.MovedFrom is not null) Item("Put back", () => PutBack([entry]));
-        MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        items.Add(new MenuFlyoutSeparator());
         Item("Delete", () => Delete([entry]));
     }
 

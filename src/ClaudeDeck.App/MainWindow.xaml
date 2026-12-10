@@ -13,11 +13,28 @@
 
         <TitleBar x:Name="Bar" Title="Claude Deck" IsPaneToggleButtonVisible="True" PaneToggleRequested="OnPaneToggle">
             <TitleBar.LeftHeader>
-                <!-- The mascot: a 14 x 10 pixel grid, the same one as the taskbar icon. -->
-                <Viewbox Width="20" Height="14" Margin="4,0,0,0" AutomationProperties.AccessibilityView="Raw">
-                    <Canvas Width="14" Height="10">
-                        <Path Fill="#D97757" Data="M2,0 h10 v4 h2 v2 h-2 v2 h-10 v-2 h-2 v-2 h2 z M2,8 h1 v2 h-1 z M4,8 h1 v2 h-1 z M9,8 h1 v2 h-1 z M11,8 h1 v2 h-1 z" />
-                        <Path Fill="#141413" Data="M4,2 h1 v2 h-1 z M9,2 h1 v2 h-1 z" />
+                <!-- The mascot, drawn as the taskbar's is (MascotIcons.cs): a 16 x 16 square with the
+                     14 x 10 grid at 1,3. It sweats while a session works, drops on one side then the
+                     other (added in code), and gets an amber dot when one needs you. -->
+                <Viewbox Width="24" Height="24" Margin="2,0,0,0" AutomationProperties.AccessibilityView="Raw">
+                    <Canvas Width="16" Height="16">
+                        <Canvas>
+                            <Canvas.RenderTransform>
+                                <TranslateTransform X="1" Y="3" />
+                            </Canvas.RenderTransform>
+                            <Path Fill="#D97757" Data="M2,0 h10 v4 h2 v2 h-2 v2 h-10 v-2 h-2 v-2 h2 z M2,8 h1 v2 h-1 z M4,8 h1 v2 h-1 z M9,8 h1 v2 h-1 z M11,8 h1 v2 h-1 z" />
+                            <Path Fill="#141413" Data="M4,2 h1 v2 h-1 z M9,2 h1 v2 h-1 z" />
+                            <Canvas x:Name="SweatA" Visibility="Collapsed" />
+                            <!-- The second frame: the first, mirrored across the grid. -->
+                            <Canvas x:Name="SweatB" Visibility="Collapsed">
+                                <Canvas.RenderTransform>
+                                    <CompositeTransform ScaleX="-1" TranslateX="14" />
+                                </Canvas.RenderTransform>
+                            </Canvas>
+                        </Canvas>
+                        <!-- Radius 3 with a 1-wide ring centered on its edge, as in the icon: 7 across, the ring inside. -->
+                        <Ellipse x:Name="WaitingDot" Visibility="Collapsed" Width="7" Height="7" Canvas.Left="8.7" Canvas.Top="8.7"
+                                 Fill="#F0B545" Stroke="#141413" StrokeThickness="1" />
                     </Canvas>
                 </Viewbox>
             </TitleBar.LeftHeader>

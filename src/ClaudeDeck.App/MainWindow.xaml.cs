@@ -34,6 +34,15 @@ public sealed partial class MainWindow : Window
         ApplyTheme();
 
         attention = new Attention(this);
+        // The title bar's mascot sweats and waits with the taskbar's, frame for frame.
+        MascotIcons.AddDrops(SweatA);
+        MascotIcons.AddDrops(SweatB);
+        attention.Shown += name =>
+        {
+            SweatA.Visibility = name == "working-1" ? Visibility.Visible : Visibility.Collapsed;
+            SweatB.Visibility = name == "working-2" ? Visibility.Visible : Visibility.Collapsed;
+            WaitingDot.Visibility = name == "waiting" ? Visibility.Visible : Visibility.Collapsed;
+        };
         sessions = new SessionsView();
         SessionsHost.Child = sessions;
         pages["preferences"] = preferences;

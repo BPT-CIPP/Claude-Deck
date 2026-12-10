@@ -549,28 +549,53 @@ public sealed partial class SessionsView : UserControl
     private void OnMoreOpening(object? sender, object e)
     {
         MoreMenu.Items.Clear();
-        if (Selected is not { } s) return;
+        if (Selected is { } s) FillMenu(MoreMenu.Items, s, headerActions: false);
+    }
+
+    /// <summary>
+    /// Right-click (or the Menu key, or Shift+F10) on a row: that session is selected, and a menu
+    /// offers what the header offers for it, its buttons first and then the More menu's items.
+    /// </summary>
+    private void OnRowContext(UIElement sender, ContextRequestedEventArgs args) => Ui.RowMenu(List, args, item =>
+    {
+        if (item is not SessionRow row) return null;
+        Select(row.Id, focus: false);
+        if (Selected is not { } s) return null;
+        var menu = new MenuFlyout();
+        FillMenu(menu.Items, s, headerActions: true);
+        return menu;
+    });
+
+    /// <summary>A session's menu: the header's buttons when asked for (the row menu), then the More menu's items.</summary>
+    private void FillMenu(IList<MenuFlyoutItemBase> items, SessionView s, bool headerActions)
+    {
         var own = !s.IsExternal;
-        void Item(string text, Action action, bool enabled = true, string? keys = null, string? whyDisabled = null)
+        var running = s.State == "running";
+        void Item(string text, Action action, bool enabled = true, string? keys = null, string? whyDisabled = null, string? glyph = null) =>
+            items.Add(Ui.MenuItem(text, action, enabled, keys, whyDisabled, glyph));
+        if (headerActions)
         {
-            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled, KeyboardAcceleratorTextOverride = keys ?? "" };
-            if (!enabled && whyDisabled is not null) ToolTipService.SetToolTip(item, whyDisabled);
-            item.Click += (_, _) => action();
-            MoreMenu.Items.Add(item);
+            if (own && !running && s.SessionId is not null) Item(s.State == "failed" ? "Retry" : "Resume session", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
+            if (!own && s.SessionId is not null) Item("Continue here", () => OnPrimary(this, new RoutedEventArgs()), glyph: "\uE768");
+            if (running) Item("End session", () => _ = EndSelected(), keys: "Ctrl+W", glyph: "\uE711");
+            if (own && !running) Item("Remove from the list", () => OnRemove(this, new RoutedEventArgs()), keys: "Ctrl+W", glyph: "\uE74D");
+            Item("Changes", () => OnChanges(this, new RoutedEventArgs()), s.SessionId is not null, whyDisabled: "Starts once Claude has a conversation.", glyph: "\uE8AB");
+            Item("Open folder", () => OnOpenFolder(this, new RoutedEventArgs()), !string.IsNullOrEmpty(s.Cwd), glyph: "\uE8DA");
+            items.Add(new MenuFlyoutSeparator());
         }
         const string outside = "Outside sessions can't be renamed or tagged.";
         Item("Rename", BeginRename, own, "F2", outside);
         var tag = new MenuFlyoutSubItem { Text = "Tag color", IsEnabled = own };
         if (!own) ToolTipService.SetToolTip(tag, outside);
         foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color))) tag.Items.Add(item);
-        MoreMenu.Items.Add(tag);
-        MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        items.Add(tag);
+        items.Add(new MenuFlyoutSeparator());
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(s.SessionId!)), s.SessionId is not null);
         Item("Copy session ID", () => Deck.Copy(s.SessionId!), s.SessionId is not null);
         var ended = sessions.Count(x => !x.IsExternal && x.State != "running");
         if (ended > 0)
         {
-            MoreMenu.Items.Add(new MenuFlyoutSeparator());
+            items.Add(new MenuFlyoutSeparator());
             Item($"Clear all ended ({ended})", () => _ = ClearEnded());
         }
     }

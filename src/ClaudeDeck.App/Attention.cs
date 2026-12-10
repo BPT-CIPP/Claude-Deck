@@ -8,8 +8,8 @@ namespace ClaudeDeck.App;
 
 /// <summary>
 /// What pulls the person back when Claude Deck isn't in front: Windows notifications when a
-/// session needs them or finishes, and the taskbar icon, where the mascot sweats while any session
-/// works and gets an amber dot when one needs them.
+/// session needs them or finishes, and the mascot on the taskbar button and in the title bar, which
+/// sweats while any session works and gets an amber dot when one needs them (MascotIcons).
 /// </summary>
 internal sealed class Attention
 {
@@ -123,25 +123,11 @@ internal sealed class Attention
             if (icons.TryGetValue(name, out var file)) window.AppWindow.SetTaskbarIcon(file);
         }
         catch (Exception ex) { Log.Write($"Taskbar icon: {ex.Message}"); }
+        Shown?.Invoke(name);
     }
 
-    // 14 x 10 pixel grid: B = body, E = eye, . = clear. The same grid as the brand mark.
-    private static readonly string[] Mascot =
-    [
-        "..BBBBBBBBBB..",
-        "..BBBBBBBBBB..",
-        "..BBEBBBBEBB..",
-        "..BBEBBBBEBB..",
-        "BBBBBBBBBBBBBB",
-        "BBBBBBBBBBBBBB",
-        "..BBBBBBBBBB..",
-        "..BBBBBBBBBB..",
-        "..B.B....B.B..",
-        "..B.B....B.B..",
-    ];
-
-    private const int Size = 48, Cell = 3;
-    private const uint Body = 0xFFD97757, Eye = 0xFF141413, Amber = 0xFFE39A0B, Ring = 0xFF1B1F23, Drop = 0xFF4B9CE2;
+    /// <summary>The mascot changed (one of <see cref="MascotIcons.Names"/>): the title bar's follows.</summary>
+    public event Action<string>? Shown;
 
     private void MakeIcons()
     {
@@ -149,65 +135,14 @@ internal sealed class Attention
         try
         {
             Directory.CreateDirectory(dir);
-            foreach (var name in new[] { "idle", "waiting", "working-1", "working-2" })
+            foreach (var name in MascotIcons.Names)
             {
-                var pixels = new uint[Size * Size];
-                var left = (Size - 14 * Cell) / 2;
-                var top = (Size - 10 * Cell) / 2;
-                for (var row = 0; row < 10; row++)
-                    for (var col = 0; col < 14; col++)
-                        if (Mascot[row][col] != '.') Fill(pixels, left + col * Cell, top + row * Cell, Cell, Cell, Mascot[row][col] == 'B' ? Body : Eye);
-                if (name == "waiting")
-                {
-                    Disc(pixels, 38, 38, 9, Ring);
-                    Disc(pixels, 38, 38, 7, Amber);
-                }
-                else if (name.StartsWith("working", StringComparison.Ordinal))
-                {
-                    // Drops of sweat, on one side then the other.
-                    var x = name == "working-1" ? left + 13 * Cell : left - Cell;
-                    Fill(pixels, x, top - 6, Cell, Cell * 2, Drop);
-                    Fill(pixels, name == "working-1" ? x - 5 * Cell : x + 5 * Cell, top - 8, Cell, Cell, Drop);
-                }
                 var file = Path.Combine(dir, $"{name}.ico");
-                File.WriteAllBytes(file, Ico(pixels));
+                File.WriteAllBytes(file, MascotIcons.Ico(name));
                 icons[name] = file;
             }
         }
         catch (Exception ex) { Log.Write($"Taskbar icons: {ex.Message}"); }
-    }
-
-    private static void Fill(uint[] pixels, int x, int y, int width, int height, uint color)
-    {
-        for (var py = Math.Max(0, y); py < Math.Min(Size, y + height); py++)
-            for (var px = Math.Max(0, x); px < Math.Min(Size, x + width); px++)
-                pixels[py * Size + px] = color;
-    }
-
-    private static void Disc(uint[] pixels, int cx, int cy, int radius, uint color)
-    {
-        for (var y = cy - radius; y <= cy + radius; y++)
-            for (var x = cx - radius; x <= cx + radius; x++)
-                if (x >= 0 && y >= 0 && x < Size && y < Size && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius) pixels[y * Size + x] = color;
-    }
-
-    /// <summary>One 32-bit image as an .ico file: the header, the bitmap bottom row first, then an empty mask.</summary>
-    private static byte[] Ico(uint[] pixels)
-    {
-        var maskRow = (Size + 31) / 32 * 4;
-        var imageBytes = 40 + Size * Size * 4 + maskRow * Size;
-        using var stream = new MemoryStream();
-        using var writer = new BinaryWriter(stream);
-        writer.Write((short)0); writer.Write((short)1); writer.Write((short)1);
-        writer.Write((byte)Size); writer.Write((byte)Size); writer.Write((byte)0); writer.Write((byte)0);
-        writer.Write((short)1); writer.Write((short)32); writer.Write(imageBytes); writer.Write(22);
-        writer.Write(40); writer.Write(Size); writer.Write(Size * 2); writer.Write((short)1); writer.Write((short)32);
-        writer.Write(0); writer.Write(Size * Size * 4); writer.Write(0); writer.Write(0); writer.Write(0); writer.Write(0);
-        for (var y = Size - 1; y >= 0; y--)
-            for (var x = 0; x < Size; x++)
-                writer.Write(pixels[y * Size + x]);
-        writer.Write(new byte[maskRow * Size]);
-        return stream.ToArray();
     }
 
     // ---- one flash of the taskbar button, until the window is looked at ---------------------------
