@@ -213,7 +213,7 @@ Paths below are shortened: `App/` is `src/ClaudeDeck.App/`, `Core/` is `src/Clau
 | Model menu in the header | Takes effect from Claude's next step | N/A in a TUI: `/model` | Low |
 | Effort menu | | N/A in a TUI: `/effort` | Low |
 | Permission mode menu (Claude Code's own names) | | N/A in a TUI: Shift+Tab | Low |
-| Fast mode, gated by *Allow API billing* | Billed as extra usage | N/A in a TUI: `/fast`. The gate is lost: nothing stops `/fast` in a session (see Billing guard) | Medium |
+| Fast mode, gated by *Allow API billing* | Billed as extra usage | N/A in a TUI: `/fast`. Ungated in the app, which the owner accepts: the organization has extra-usage billing turned off (2026-12-10) | Low |
 | Ultracode | Per chat | N/A in a TUI: `/effort ultracode` (per CHANGELOG 1.22.0) | Low |
 | Model list read from Claude Code once per version | Startup handshake, no prompt | Present: `Core/Models.cs` `Probe`, `ClaudeWatch.RefreshModels` | |
 
@@ -333,7 +333,7 @@ Paths below are shortened: `App/` is `src/ClaudeDeck.App/`, `Core/` is `src/Clau
 | Refuses sessions that would bill an API or cloud account | Env, stored env, managed settings and registry policy, user and project settings, `--settings` | Present: `Core/Billing.cs`, `Launch.Preflight` | |
 | Red banner saying what it found | | Present: `MainWindow.CheckBilling` `BillingBar` | |
 | Allow API billing, off by default, asks again | | Present: `PreferencesView` | |
-| Fast mode needs Allow API billing | Extra usage on top of the plan | Missing: `/fast` in the TUI isn't gated | Medium |
+| Fast mode needs Allow API billing | Extra usage on top of the plan | Missing, and not needed: the organization has extra-usage billing turned off (owner, 2026-12-10) | Low |
 
 ## Tour and onboarding
 
@@ -409,10 +409,8 @@ Ordered by value for the effort. "Type into the terminal" means `TerminalManager
    filter, and a palette command.
 8. **Token breakdown** (Partial, Medium). Hover the *Tokens* fact for input, output, cache read and
    write, and the subagents' share; `Tokens` in `Core/History.cs` already holds them.
-9. **Fast mode billing gate** (Missing, Medium). The window can't stop `/fast` inside the TUI. It
-   could notice fast mode from what Claude Code records (to be verified and recorded in
-   CLAUDE-CODE-INTERNALS.md) and show the billing banner, or start sessions with fast mode turned
-   off unless *Allow API billing* is on, if Claude Code has a setting for it (unverified).
+9. ~~Fast mode billing gate~~: not needed. The organization has extra-usage billing turned off, so
+   `/fast` can't run up per-use charges (owner, 2026-12-10).
 10. **Export a conversation from History** (Missing, Medium). *Export* in History's More menu
     writes the transcript as Markdown or text to a file the person picks, for ended conversations
     that have no TUI to run `/export` in.
