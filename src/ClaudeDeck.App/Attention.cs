@@ -16,6 +16,9 @@ internal sealed class Attention
     private readonly Window window;
     private readonly Dictionary<string, string> icons = [];
     private readonly DispatcherTimer sweat = new() { Interval = TimeSpan.FromSeconds(1) };
+    private readonly Dictionary<string, (IntPtr Big, IntPtr Small)> handles = [];
+    private uint handlesDpi;
+    private bool closed;
     private string state = "";
     private bool frame;
     private bool active = true;
@@ -52,6 +55,7 @@ internal sealed class Attention
     public void Close()
     {
         sweat.Stop();
+        ReleaseIcons();
         try
         {
             Log.Write("Notifications: unregistering");
@@ -133,10 +137,100 @@ internal sealed class Attention
     {
         try
         {
-            if (icons.TryGetValue(name, out var file)) window.AppWindow.SetTaskbarIcon(file);
+            // WM_SETICON with icon handles loaded once, not AppWindow.SetTaskbarIcon (once
+            // MainWindow has called SetIcon for the window, the taskbar button ignores nearly every
+            // later SetTaskbarIcon: measured, one or two changes show, then the button stays put)
+            // and not AppWindow.SetIcon(path) per frame (it keeps the taskbar current but leaks
+            // GDI and USER objects on every call: measured, about +3 GDI and +1 USER per second).
+            // A WM_SETICON message allocates nothing, so the swap every second is free.
+            if (!closed) SendIcon(name);
         }
         catch (Exception ex) { Log.Write($"Taskbar icon: {ex.Message}"); }
         Shown?.Invoke(name);
+    }
+
+    // ---- icon handles: loaded once per DPI, sent per frame ---------------------------------------
+    private const uint ImageIcon = 1, LoadFromFile = 0x10, WmSetIcon = 0x0080;
+    private const int IconSmall = 0, IconBig = 1, MetricBig = 11, MetricSmall = 49;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr LoadImage(IntPtr instance, string file, uint type, int width, int height, uint flags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern bool DestroyIcon(IntPtr icon);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr window);
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int index, uint dpi);
+
+    private readonly HashSet<string> loadFailures = [];
+
+    private void SendIcon(string name)
+    {
+        var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(window);
+        var dpi = GetDpiForWindow(hwnd);
+        // The window moved to a screen with another scale: load the sizes for it, send the current
+        // icon from the new handles, and only then free the old ones, so the window never holds a
+        // handle that is already destroyed.
+        var old = dpi != handlesDpi && handles.Count > 0 ? new Dictionary<string, (IntPtr Big, IntPtr Small)>(handles) : null;
+        if (dpi != handlesDpi)
+        {
+            handles.Clear();
+            handlesDpi = dpi;
+        }
+        if (!handles.TryGetValue(name, out var pair))
+        {
+            if (!icons.TryGetValue(name, out var file)) return;
+            var big = LoadImage(IntPtr.Zero, file, ImageIcon, GetSystemMetricsForDpi(MetricBig, dpi), GetSystemMetricsForDpi(MetricBig, dpi), LoadFromFile);
+            var bigError = big == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            var small = LoadImage(IntPtr.Zero, file, ImageIcon, GetSystemMetricsForDpi(MetricSmall, dpi), GetSystemMetricsForDpi(MetricSmall, dpi), LoadFromFile);
+            var smallError = small == IntPtr.Zero ? Marshal.GetLastWin32Error() : 0;
+            pair = (big, small);
+            if (pair.Big == IntPtr.Zero || pair.Small == IntPtr.Zero)
+            {
+                // Once per icon: a damaged file would otherwise be logged with every frame.
+                if (loadFailures.Add(name)) Log.Write($"Taskbar icon: {name}.ico couldn't be loaded (errors {bigError}, {smallError}); the taskbar keeps the program's icon for it.");
+                if (pair.Big != IntPtr.Zero) DestroyIcon(pair.Big);
+                if (pair.Small != IntPtr.Zero) DestroyIcon(pair.Small);
+                return;
+            }
+            handles[name] = pair;
+        }
+        SendMessage(hwnd, WmSetIcon, IconBig, pair.Big);
+        SendMessage(hwnd, WmSetIcon, IconSmall, pair.Small);
+        if (old is not null) DestroyAll(old);
+    }
+
+    private static void DestroyAll(Dictionary<string, (IntPtr Big, IntPtr Small)> set)
+    {
+        foreach (var (big, small) in set.Values)
+        {
+            DestroyIcon(big);
+            DestroyIcon(small);
+        }
+    }
+
+    /// <summary>
+    /// Hands the window back to the program's own icon, then frees the handles. The order matters:
+    /// DestroyIcon on a handle the window still holds leaves the taskbar button pointing at a dead
+    /// icon, so the window is given AppWindow's own icon (which owns its handles) first.
+    /// </summary>
+    private void ReleaseIcons()
+    {
+        closed = true;
+        try
+        {
+            var program = Path.Combine(AppContext.BaseDirectory, "claude-deck.ico");
+            if (File.Exists(program)) window.AppWindow.SetIcon(program);
+        }
+        catch (Exception ex) { Log.Write($"Taskbar icon: {ex.Message}"); }
+        DestroyAll(handles);
+        handles.Clear();
     }
 
     /// <summary>The mascot changed (one of <see cref="MascotIcons.Names"/>): the title bar's follows.</summary>

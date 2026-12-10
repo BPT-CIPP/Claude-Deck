@@ -6,6 +6,16 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.2.1] - 2026-12-10
+
+### Fixed
+- **The taskbar button shows the mascot again.** It changed once or twice and then stayed put,
+  pinned or not, while the title bar's mascot kept sweating: once the window had its icon, Windows
+  ignored the way Claude Deck changed the taskbar's. It now sweats from side to side every second
+  while a session works and shows the amber dot when one needs you. Each picture is loaded once
+  and reused, so a long working day costs nothing extra (measured: GDI and USER objects stay flat;
+  the first attempt at this fix used about 3 more every second).
+
 ## [2.2.0] - 2026-12-10
 
 ### Added
@@ -856,6 +866,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.2.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.1...v2.0.2
