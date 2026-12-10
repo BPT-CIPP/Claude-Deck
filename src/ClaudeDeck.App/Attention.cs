@@ -15,7 +15,7 @@ internal sealed class Attention
 {
     private readonly Window window;
     private readonly Dictionary<string, string> icons = [];
-    private readonly DispatcherTimer sweat = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly DispatcherTimer sweat = new() { Interval = TimeSpan.FromSeconds(1) };
     private string state = "";
     private bool frame;
     private bool active = true;
@@ -110,10 +110,23 @@ internal sealed class Attention
         sweat.Stop();
         if (next == "working")
         {
+            frame = false;
             SetIcon("working-1");
-            if (Controls.StatusLamp.Motion) sweat.Start(); // still, with reduced motion
+            // Preferences' "Animate the mascot", not Windows' animation setting: the person asked
+            // for it by name. Off, the drops hold still on one side.
+            if (Prefs.Load().Flag("animateMascot")) sweat.Start();
         }
         else SetIcon(next);
+    }
+
+    /// <summary>"Animate the mascot" changed: a sweating mascot starts or stops changing sides now.</summary>
+    public void MotionChanged()
+    {
+        if (state != "working") return;
+        sweat.Stop();
+        frame = false;
+        SetIcon("working-1");
+        if (Prefs.Load().Flag("animateMascot")) sweat.Start();
     }
 
     private void SetIcon(string name)

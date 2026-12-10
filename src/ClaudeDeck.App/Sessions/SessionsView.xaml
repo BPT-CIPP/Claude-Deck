@@ -195,7 +195,6 @@
                             <MenuFlyout x:Name="MoreMenu" Opening="OnMoreOpening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
-                    <AppBarButton x:Name="DetailsToggle" Icon="ShowResults" Label="Hide details" Click="OnToggleDetails" />
                 </CommandBar>
             </Grid>
 

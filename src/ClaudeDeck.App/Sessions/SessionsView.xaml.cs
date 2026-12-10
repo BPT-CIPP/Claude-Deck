@@ -322,7 +322,6 @@ public sealed partial class SessionsView : UserControl
         RemoveButton.Visibility = !running && !s.IsExternal ? Visibility.Visible : Visibility.Collapsed;
         FolderButton.IsEnabled = !string.IsNullOrEmpty(s.Cwd);
         FactsRow.Visibility = state.DetailsHidden ? Visibility.Collapsed : Visibility.Visible;
-        DetailsToggle.Label = state.DetailsHidden ? "Show details" : "Hide details";
         ShowFacts(s);
 
         // The screen when there is one to show; otherwise the conversation, read from its transcript.
@@ -539,17 +538,21 @@ public sealed partial class SessionsView : UserControl
 
     private void OnOpenFolder(object sender, RoutedEventArgs e) => Deck.OpenFolder(Selected?.Cwd);
 
-    private void OnToggleDetails(object sender, RoutedEventArgs e)
+    private void ToggleDetails()
     {
         state.DetailsHidden = !state.DetailsHidden;
         state.Save();
         ShowSelected();
     }
 
+    /// <summary>The More menu: the session's items, then the details strip under the header, shown or hidden.</summary>
     private void OnMoreOpening(object? sender, object e)
     {
         MoreMenu.Items.Clear();
-        if (Selected is { } s) FillMenu(MoreMenu.Items, s, headerActions: false);
+        if (Selected is not { } s) return;
+        FillMenu(MoreMenu.Items, s, headerActions: false);
+        MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        MoreMenu.Items.Add(Ui.MenuItem(state.DetailsHidden ? "Show details" : "Hide details", ToggleDetails, glyph: ""));
     }
 
     /// <summary>

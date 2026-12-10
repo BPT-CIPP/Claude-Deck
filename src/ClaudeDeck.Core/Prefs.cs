@@ -47,6 +47,7 @@ public sealed class Prefs
         ["notifyOnWaiting"] = true,
         ["notifyOnFinished"] = true,
         ["notifySound"] = false,
+        ["animateMascot"] = true,         // the mascot's drops change sides while a session works, whatever Windows' animation setting
         ["theme"] = "system",
         ["fontText"] = "default",
         ["fontLabels"] = "default",

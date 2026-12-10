@@ -6,6 +6,19 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.0.2] - 2026-12-10
+
+### Fixed
+- **The mascot sweats from side to side again on PCs with Windows' animation effects off.** It held
+  still there, on purpose, which read as broken. **Preferences → Appearance → Animate the mascot**
+  (on by default) now decides, and the drops change sides every second instead of twice a second.
+
+## [2.0.1] - 2026-12-10
+
+### Changed
+- **Hide details is in the session's More menu.** It was a button of its own beside More, and in
+  a narrower window it fell into a second "..." menu next to More.
+
 ## [2.0.0] - 2026-12-10
 
 ### Removed
@@ -806,6 +819,8 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.0.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.1...v2.0.2
+[2.0.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.25.0...v2.0.0
 [1.25.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.2...v1.24.0
