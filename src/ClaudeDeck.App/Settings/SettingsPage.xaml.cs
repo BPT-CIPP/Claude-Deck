@@ -174,18 +174,8 @@ public sealed partial class SettingsPage : UserControl
         }
     }
 
-    /// <summary>"/": the search box of All settings, for a settings file.</summary>
-    public void FocusSearch()
-    {
-        if (file?.Kind != "json" || model is null) return;
-        if (section != "all")
-        {
-            section = "all";
-            ShowChrome();
-            ShowBody();
-        }
-        DispatcherQueue.TryEnqueue(() => searchBox?.Focus(FocusState.Keyboard));
-    }
+    /// <summary>"/": the search box in the page header.</summary>
+    public void FocusSearch() => HeaderSearch.Focus(FocusState.Keyboard);
 
     // ---- scopes and the project folder -----------------------------------------------------------
     private SettingsScope? FileScope => SettingsFiles.Scopes.FirstOrDefault(s => s.Id == scope);
@@ -216,19 +206,23 @@ public sealed partial class SettingsPage : UserControl
         if (args.Index == 0) RequestScope("user");
     }
 
-    private async void RequestScope(string id)
+    private async void RequestScope(string id) => await GoToScope(id);
+
+    /// <summary>Opens a scope, asking about unsaved edits first. True when the scope is open, false when the person stayed.</summary>
+    private async Task<bool> GoToScope(string id)
     {
-        if (id == scope) return;
+        if (id == scope) return true;
         // Out of the rail's own selection event before its selection may be put back.
         await Task.Yield();
         if (saving || !await ConfirmLeave())
         {
             ShowScopeSelection();
-            return;
+            return false;
         }
         scope = id;
         ShowScopeSelection();
         await Open();
+        return true;
     }
 
     /// <summary>The folders of the sessions listed now, as quick choices.</summary>
@@ -449,7 +443,6 @@ public sealed partial class SettingsPage : UserControl
     private void ShowBody()
     {
         cardRefresh.Clear();
-        searchBox = null;
         Body.Child = scope switch
         {
             MarketplacesScope => MarketplacesView(),

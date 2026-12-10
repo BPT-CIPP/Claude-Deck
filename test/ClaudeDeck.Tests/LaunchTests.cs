@@ -67,7 +67,7 @@ public class LaunchTests
         Assert.Contains("valid session ID", Assert.Throws<UserError>(() => Launch.Normalize(new() { Mode = "resume", ResumeId = "nope" })).Message);
         Assert.Contains("spaces", Assert.Throws<UserError>(() => Launch.Normalize(new() { Model = "two words" })).Message);
         var o = Launch.Normalize(new() { Effort = "extreme", PermissionMode = "yolo", Color = "plaid" });
-        Assert.Equal(("", "", "slate"), (o.Effort, o.PermissionMode, o.Color));
+        Assert.Equal(("", "", ""), (o.Effort, o.PermissionMode, o.Color)); // a tag that does not exist is no tag
     }
 
     [Fact]

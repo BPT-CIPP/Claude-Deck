@@ -84,11 +84,17 @@ public sealed partial class SessionsView : UserControl
 
         var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
         Deck.Live.Changed += changed => ui.TryEnqueue(() => Sync(changed));
+        // A tag renamed or recolored: the rows and the header show it at once. The event is
+        // static, so the view listens only while it is in the window.
+        void OnTagsChanged() => ui.TryEnqueue(() => Sync(sessions));
         Loaded += (_, _) =>
         {
+            Tags.Changed -= OnTagsChanged;
+            Tags.Changed += OnTagsChanged;
             ApplyLook();
             Sync(Deck.Live.Sessions);
         };
+        Unloaded += (_, _) => Tags.Changed -= OnTagsChanged;
         ActualThemeChanged += (_, _) =>
         {
             ApplyLook();
@@ -307,8 +313,8 @@ public sealed partial class SessionsView : UserControl
         // The tag, by name as well as color. A session started elsewhere has none to show.
         TagChip.Visibility = s.IsExternal ? Visibility.Collapsed : Visibility.Visible;
         TagSwatch.Fill = Deck.TagBrush(s.Color, ActualTheme);
-        TagName.Text = Deck.TagName(s.Color);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TagChip, $"Tag color: {Deck.TagName(s.Color)}. Choose to change it.");
+        TagName.Text = Tags.NameOf(s.Color);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(TagChip, $"Tag: {Tags.NameOf(s.Color)}. Choose to change it.");
         StatusLine.Text = string.Join(" · ", new[] { row.StatusText, s.Status == "waiting" ? s.WaitingFor : null, s.IsExternal ? "Outside, read-only" : null, row.Since }.Where(t => !string.IsNullOrEmpty(t)));
 
         var canResume = !s.IsExternal && !running && s.SessionId is not null;
@@ -493,7 +499,7 @@ public sealed partial class SessionsView : UserControl
             Launch.Preflight(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId });
             Live.EndOutside(pid, s.ProcStart);
             var color = HistoryFolders.ColorOf(s.SessionId);
-            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId, Name = s.Name, Color = color == "" ? "slate" : color }).Id, focus: true);
+            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = s.SessionId, Name = s.Name, Color = color }).Id, focus: true);
         });
     }
 
@@ -588,9 +594,9 @@ public sealed partial class SessionsView : UserControl
         }
         const string outside = "Outside sessions can't be renamed or tagged.";
         Item("Rename", BeginRename, own, "F2", outside);
-        var tag = new MenuFlyoutSubItem { Text = "Tag color", IsEnabled = own };
+        var tag = new MenuFlyoutSubItem { Text = "Tag", IsEnabled = own };
         if (!own) ToolTipService.SetToolTip(tag, outside);
-        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color))) tag.Items.Add(item);
+        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color), this)) tag.Items.Add(item);
         items.Add(tag);
         items.Add(new MenuFlyoutSeparator());
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(s.SessionId!)), s.SessionId is not null);
@@ -607,7 +613,7 @@ public sealed partial class SessionsView : UserControl
     {
         TagMenu.Items.Clear();
         if (Selected is not { IsExternal: false } s) return;
-        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color))) TagMenu.Items.Add(item);
+        foreach (var item in Deck.TagItems(s.Color, ActualTheme, color => SetTag(s, color), this)) TagMenu.Items.Add(item);
     }
 
     /// <summary>A session's tag color, and its conversation's in History.</summary>

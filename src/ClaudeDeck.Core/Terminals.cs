@@ -53,7 +53,7 @@ public sealed class TerminalManager
     {
         public required string Id;
         public string Name = "";
-        public string Color = "slate";
+        public string Color = "";
         public string Cwd = "";
         public LaunchOptions Options = new();
         public string? SessionId; // expected at first; the latest from Claude's own status file once it runs
@@ -97,7 +97,7 @@ public sealed class TerminalManager
             // Processes end with Claude Deck; the conversation stays, so these come back as ended.
             terms[s.Id] = new Term
             {
-                Id = s.Id, Name = s.Name ?? "", Color = s.Color ?? "slate", Cwd = s.Cwd ?? "", Options = s.Options ?? new(),
+                Id = s.Id, Name = s.Name ?? "", Color = s.Color ?? "", Cwd = s.Cwd ?? "", Options = s.Options ?? new(),
                 SessionId = s.SessionId, LaunchedAt = s.LaunchedAt ?? Clock.Now(), Command = s.Command ?? "", EndedAt = s.EndedAt,
                 State = "exited", Note = RestartNote,
             };
@@ -399,7 +399,8 @@ public sealed class TerminalManager
         {
             var term = Get(id);
             if (name is not null) term.Name = name.Trim() is { Length: > 120 } trimmed ? trimmed[..120] : name.Trim();
-            if (color is not null) term.Color = color;
+            // A tag that doesn't exist (deleted since a menu was drawn) leaves the session untagged.
+            if (color is not null) term.Color = color == "" || Tags.Exists(color) ? color : "";
             Save();
             return Notify(term);
         }

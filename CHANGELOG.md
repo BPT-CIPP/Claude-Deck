@@ -6,6 +6,26 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.1.0] - 2026-12-10
+
+### Added
+- **Your own tags.** The seven built-in tags can be renamed, recolored with a color picker, reset
+  or deleted, and you can add as many of your own as you like (up to 50): in the new **Preferences
+  → Tags** section, or with **New tag...** at the end of every tag menu (the session's tag, its
+  right-click menu, History's menus, and the New session dialog). Each tag has one color, used in
+  light and dark themes; the built-in ones keep their tuned pair until you change their color.
+  Deleting a tag leaves the sessions and conversations that had it untagged, and **No tag** is now
+  a choice everywhere a tag is.
+- **Search in Claude Code settings.** A **Search settings** box in the page's header suggests
+  matching settings and pages as you type; choosing a setting opens **All settings** filtered to
+  it, and choosing a page (MCP servers, CLAUDE.md, Permissions...) goes there.
+- **Search in Preferences.** A **Search preferences** box shows only the rows that match, section
+  by section.
+- **/** or **Ctrl+F** goes to the current page's search box in Settings and Preferences.
+
+### Changed
+- A session started without choosing a tag (Ctrl+Shift+N) is untagged, rather than Slate.
+
 ## [2.0.2] - 2026-12-10
 
 ### Fixed
@@ -819,6 +839,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.1.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.2...v2.1.0
 [2.0.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.1...v2.0.2
 [2.0.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.25.0...v2.0.0

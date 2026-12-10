@@ -91,10 +91,11 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   only). `tools/smoke-app.ps1` makes none of them.
 - **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,
   `history-folders.json`, `history-titles.json`, `models.json`, `backups\`, `rewinds\`, `trash\`),
-  so a PC that ran the browser version keeps its preferences, folders, names and backups. Three
+  so a PC that ran the browser version keeps its preferences, folders, names and backups. Four
   files are the native app's own: `history-index.json` (the transcript index, a cache),
-  `history-colors.json` (each conversation's tag color, noted from its session as
-  `history-titles.json` notes its name) and `window.json` (the window's layout).
+  `history-colors.json` (each conversation's tag, by tag id, noted from its session as
+  `history-titles.json` notes its name), `tags.json` (the tags to choose from: id, name and color;
+  without it the seven built-in tags) and `window.json` (the window's layout).
 - **A PC moving from the browser version** runs `Start-ClaudeDeck.ps1` (its old shortcuts and
   sign-in task do so on their own): it stops a browser-version server that is still running,
   removes that version's shortcuts and sign-in task, and opens a window running

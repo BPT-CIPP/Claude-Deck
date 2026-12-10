@@ -26,6 +26,8 @@ public sealed class NewSessionDialog : ContentDialog
     private readonly ComboBox effort = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly ComboBox permissions = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly RadioButtons tag = new() { MaxColumns = 4 };
+    // The tags the choices stand for, after "No tag". Read again when "New tag..." adds one.
+    private List<TagDef> tags = Tags.All();
     private readonly CheckBox worktree = new() { Content = "Work in a new git worktree" };
     private readonly TextBox worktreeName = new() { PlaceholderText = "Worktree name (optional)", IsEnabled = false, IsSpellCheckEnabled = false };
     private readonly TextBox addDirs = new() { PlaceholderText = "One folder per line", AcceptsReturn = true, MinHeight = 56, IsSpellCheckEnabled = false };
@@ -77,16 +79,12 @@ public sealed class NewSessionDialog : ContentDialog
         Place(nameRow, Labeled("Preset", new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { preset, saveAs } }), 1);
         Fill(effort, Launch.Efforts);
         Fill(permissions, Launch.PermissionModes);
-        // Each tag with a swatch of its color.
-        foreach (var color in Launch.Colors)
-        {
-            var choice = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-            choice.Children.Add(new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 12, Height = 12, Fill = Deck.TagBrush(color, Themes.Shown), VerticalAlignment = VerticalAlignment.Center });
-            choice.Children.Add(new TextBlock { Text = Deck.TagName(color), VerticalAlignment = VerticalAlignment.Center });
-            AutomationProperties.SetName(choice, Deck.TagName(color));
-            tag.Items.Add(choice);
-        }
-        tag.SelectedIndex = 0;
+        FillTags(null);
+        AutomationProperties.SetName(tag, "Tag");
+        var newTag = new Button { Content = "New tag...", HorizontalAlignment = HorizontalAlignment.Left };
+        var newTagFlyout = new Flyout();
+        newTagFlyout.Opening += (_, _) => newTagFlyout.Content = NewTagFields(newTagFlyout);
+        newTag.Flyout = newTagFlyout;
 
         var browse = new Button { Content = "Browse..." };
         browse.Click += async (_, _) =>
@@ -141,7 +139,7 @@ public sealed class NewSessionDialog : ContentDialog
                     nameRow,
                     Labeled("Start with", startWith),
                     three,
-                    Labeled("Tag color", tag),
+                    Labeled("Tag", new StackPanel { Spacing = 6, Children = { tag, newTag } }),
                     more,
                     Labeled("First prompt (optional)", prompt),
                     runs,
@@ -164,6 +162,55 @@ public sealed class NewSessionDialog : ContentDialog
         worktree.Click += (_, _) => Changed();
         PrimaryButtonClick += OnStart;
         Changed();
+    }
+
+    /// <summary>
+    /// "No tag", then each tag with a swatch of its color. <paramref name="select"/> is the tag chosen; without
+    /// one (or when it isn't in the list) the first tag is, when there is one.
+    /// </summary>
+    private void FillTags(string? select)
+    {
+        tags = Tags.All();
+        tag.Items.Clear();
+        var none = new TextBlock { Text = "No tag", VerticalAlignment = VerticalAlignment.Center };
+        AutomationProperties.SetName(none, "No tag");
+        tag.Items.Add(none);
+        foreach (var def in tags)
+        {
+            var choice = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            choice.Children.Add(Deck.Swatch(def.Id, Themes.Shown, 12));
+            choice.Children.Add(new TextBlock { Text = def.Name, VerticalAlignment = VerticalAlignment.Center });
+            AutomationProperties.SetName(choice, def.Name);
+            tag.Items.Add(choice);
+        }
+        var at = select is null ? -1 : tags.FindIndex(t => t.Id == select);
+        tag.SelectedIndex = at >= 0 ? at + 1 : tags.Count > 0 ? 1 : 0;
+    }
+
+    /// <summary>
+    /// The "New tag..." flyout: a name and a color. A flyout rather than the tag dialog, because Windows
+    /// shows one dialog at a time and this one is open. The new tag is chosen.
+    /// </summary>
+    private StackPanel NewTagFields(Flyout flyout)
+    {
+        var body = TagDialog.Build(null, ActualTheme, out var name, out var picker, out var problem, out _);
+        body.Width = 320;
+        var create = new Button { Content = "Create", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        create.Click += (_, _) =>
+        {
+            try
+            {
+                var made = Tags.Add(name.Text, TagDialog.Hex(picker.Color));
+                FillTags(made.Id);
+                flyout.Hide();
+            }
+            catch (UserError error)
+            {
+                TagDialog.Reject(name, problem, error.Message);
+            }
+        };
+        body.Children.Add(create);
+        return body;
     }
 
     private static void Fill(ComboBox box, IEnumerable<string> values)
@@ -201,7 +248,7 @@ public sealed class NewSessionDialog : ContentDialog
         Model = ModelChoice,
         Effort = Choice(effort),
         PermissionMode = Choice(permissions),
-        Color = Launch.Colors[Math.Max(0, tag.SelectedIndex)],
+        Color = tag.SelectedIndex > 0 && tag.SelectedIndex <= tags.Count ? tags[tag.SelectedIndex - 1].Id : "",
         Worktree = worktree.IsChecked == true ? worktreeName.Text.Trim() is { Length: > 0 } named ? named : "*" : "",
         AddDirs = addDirs.Text.Split('\r', '\n').Select(line => line.Trim()).Where(line => line != "").ToList(),
         ExtraArgs = extraArgs.Text,
@@ -257,7 +304,11 @@ public sealed class NewSessionDialog : ContentDialog
         }
         Pick(effort, Text("effort"));
         Pick(permissions, Text("permissionMode"));
-        if (Text("color") is { } color && Array.IndexOf(Launch.Colors, color) is >= 0 and var at) tag.SelectedIndex = at;
+        // A preset remembers its tag by id; "" is no tag, and so is a tag deleted since.
+        if (Text("color") is { } color)
+        {
+            tag.SelectedIndex = tags.FindIndex(t => t.Id == color) is >= 0 and var at ? at + 1 : 0;
+        }
         if (Text("extraArgs") is { } extra) extraArgs.Text = extra;
         if (o["addDirs"] is JsonArray dirs) addDirs.Text = string.Join("\r\n", dirs.Select(d => d?.ToString()));
         // Saved by either version: true, a name, or false.

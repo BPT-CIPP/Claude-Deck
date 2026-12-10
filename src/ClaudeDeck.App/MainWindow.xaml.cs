@@ -92,6 +92,7 @@ public sealed partial class MainWindow : Window
             if (args.InvokedItemContainer is NavigationViewItem { Tag: string tag } && tag != view) Show(tag);
         };
         SlashPressed += which => { if (which == "history") history.FocusSearch(); };
+        SlashPressed += which => { if (which == "preferences") preferences.FocusSearch(); };
         MorePaletteEntries = _ => history.Entries.Select(entry => new PaletteEntry("History", entry.Title ?? entry.Meta.Title ?? "Untitled conversation",
             entry.Folder is null ? null : Path.GetFileName(entry.Folder.TrimEnd('\\', '/')), () =>
             {
@@ -308,6 +309,7 @@ public sealed partial class MainWindow : Window
                 if (view == "sessions") sessions.FocusFilter();
                 else if (view == "history") history.FocusSearch();
                 else if (view == "settings") settings.FocusSearch();
+                else if (view == "preferences") preferences.FocusSearch();
                 break;
             case "ctrl+s" when view == "settings":
                 settings.Save();
