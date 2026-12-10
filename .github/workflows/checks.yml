@@ -2,10 +2,10 @@
 # hook in .claude/settings.json runs before a Claude Code session can end, so CI and a working tree
 # can't disagree about what "green" means.
 #
-# Windows, because Claude Deck is Windows-only: the tests expect drive letters, and the syntax
-# check parses Start-ClaudeDeck.ps1 with Windows PowerShell 5.1. There's deliberately no list of
-# test files: `node --test "test/*.test.js"` picks up any new test/*.test.js on its own, so a test
-# can't be added and then silently never run.
+# Windows, because Claude Deck is Windows-only: the program is a WinUI 3 app, and the syntax check
+# parses the launcher scripts with Windows PowerShell 5.1. There's deliberately no list of test
+# files: `node --test "test/*.test.js"` picks up any new test/*.test.js on its own, so a test can't
+# be added and then silently never run.
 name: checks
 
 on:
@@ -27,7 +27,7 @@ jobs:
         with:
           node-version: 22
 
-      # Every .js file, plus Start-ClaudeDeck.ps1 with Windows PowerShell 5.1's parser.
+      # Every .js file, plus the launcher scripts with Windows PowerShell 5.1's parser.
       - name: Syntax
         run: npm run syntax
 
@@ -35,13 +35,14 @@ jobs:
       - name: Changelog
         run: npm run changelog
 
-      # The node:test suite. No Claude API calls: it uses test/fixtures/fake-claude.js.
+      # The node:test suite: the repo's own tools and hooks.
       - name: Tests
         run: npm test
 
-      # The native app (docs/NATIVE-APP.md): its logic's tests, with the same stand-in for Claude
-      # Code, on the .NET SDK the runner image carries. Then the window itself, built only: it
-      # can't be shown here, and the build is what catches a XAML or wiring mistake.
+      # The program (docs/NATIVE-APP.md): its logic's tests, with test/fixtures/fake-claude.js
+      # standing in for Claude Code (no Claude API calls), on the .NET SDK the runner image
+      # carries. Then the window itself, built only: it can't be shown here, and the build is what
+      # catches a XAML or wiring mistake.
       - name: Native app tests
         run: dotnet test test/ClaudeDeck.Tests/ClaudeDeck.Tests.csproj --nologo
 

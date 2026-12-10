@@ -30,7 +30,7 @@
     <ProjectReference Include="..\ClaudeDeck.Core\ClaudeDeck.Core.csproj" />
   </ItemGroup>
 
-  <!-- The terminal pane's page, and xterm.js (vendored as plain files; see docs/ARCHITECTURE.md). -->
+  <!-- The terminal pane's page, and xterm.js (vendored as plain files; see docs/NATIVE-APP.md). -->
   <ItemGroup>
     <Content Include="Web\**" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\public\vendor\xterm\*" Link="Web\xterm\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

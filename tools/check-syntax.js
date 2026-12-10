@@ -1,7 +1,8 @@
 'use strict';
-// Parses every JavaScript file in the repo, and Start-ClaudeDeck.ps1 with Windows PowerShell 5.1's
-// own parser (the version it must run under). A syntax error in a page script means that part of
-// the dashboard silently never loads, which no test would notice.
+// Parses every JavaScript file in the repo (the terminal pane's page script, the test stand-ins,
+// the tools and hooks), and the launcher scripts with Windows PowerShell 5.1's own parser (the
+// version they must run under). A syntax error in the terminal pane's script means the pane
+// silently never draws, which no test would notice.
 //
 //   node tools/check-syntax.js
 
@@ -30,9 +31,9 @@ for (const f of files) {
   if (r.status !== 0) failures.push(`${path.relative(root, f)}\n${r.stderr.trim()}`);
 }
 
-// The PowerShell scripts, both run by Windows PowerShell 5.1: the launcher, and the pseudo-console
-// host behind terminals in the window.
-const scripts = ['Start-ClaudeDeck.ps1', 'Start-ClaudeDeckApp.ps1', path.join('src', 'pty-host.ps1')];
+// The launchers, both run by Windows PowerShell 5.1: the app's, and the one that moves a PC from
+// the retired browser version to the app.
+const scripts = ['Start-ClaudeDeck.ps1', 'Start-ClaudeDeckApp.ps1'];
 for (const rel of scripts) {
   const ps1 = path.join(root, rel);
   // Plain ASCII only: Windows PowerShell 5.1 reads a file without a byte-order mark as the system

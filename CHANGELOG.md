@@ -6,6 +6,21 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.0.0] - 2026-12-10
+
+### Removed
+- **The browser version.** Claude Deck is now the Windows program alone (see **Install** in the
+  README): the Node server, the Edge page with its in-app chats and tracked Windows Terminal tabs,
+  and their tests, sandbox and nightly Claude Code compatibility check are gone. Their code stays in
+  git history at `v1.25.0`.
+
+### Changed
+- **`Start-ClaudeDeck.ps1` moves a PC from the browser version to the app.** The browser
+  version's shortcuts and sign-in task run it, so using either after this update does it for you:
+  it stops the browser version if it's still running, removes its **Start Claude Deck** shortcuts
+  and its **Claude Deck** sign-in task, and opens a window that installs the app with
+  `Start-ClaudeDeckApp.ps1 -Install`. Your data folder carries over.
+
 ## [1.25.0] - 2026-12-08
 
 ### Added
@@ -791,6 +806,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.0.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.25.0...v2.0.0
 [1.25.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.24.0...v1.25.0
 [1.24.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.2...v1.24.0
 [1.23.2]: https://github.com/BPT-CIPP/Claude-Deck/compare/v1.23.1...v1.23.2

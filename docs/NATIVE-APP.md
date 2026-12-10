@@ -1,10 +1,9 @@
 # The native app
 
-Claude Deck as a Windows program: C#, .NET 8, a WinUI 3 window (Windows App SDK). It takes over
-from the browser version (the Node server in `src/*.js` and the page in `public/`), which stays in
-this repository until the native app has been used long enough to retire it. This file is the
-native app's counterpart to [ARCHITECTURE.md](ARCHITECTURE.md). For the undocumented Claude Code
-behavior both versions rely on, see [CLAUDE-CODE-INTERNALS.md](CLAUDE-CODE-INTERNALS.md).
+Claude Deck as a Windows program: C#, .NET 8, a WinUI 3 window (Windows App SDK). It took over
+from the browser version (a Node server and an Edge page), which was retired in 2.0.0; that code
+is in git history at tag `v1.25.0`. For the undocumented Claude Code behavior it relies on, see
+[CLAUDE-CODE-INTERNALS.md](CLAUDE-CODE-INTERNALS.md).
 
 ## The pieces
 
@@ -63,6 +62,7 @@ src/ClaudeDeck.App/         the window
   Web/                      the terminal pane's page
 test/ClaudeDeck.Tests/      xunit; Box.cs sandboxes CLAUDE_CONFIG_DIR and CLAUDE_DECK_DATA
 Start-ClaudeDeckApp.ps1     builds into app\, starts, installs and removes
+Start-ClaudeDeck.ps1        moves a PC from the retired browser version to the app
 tools/smoke-app.ps1         runs the window unattended and saves pictures of it
 ```
 
@@ -80,7 +80,7 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   (and `gh` only as git's credential helper), `winget.exe` on a yes, `explorer.exe` to open a
   folder, and Windows PowerShell for the update rebuild. NuGet packages: the Windows App SDK, and
   xunit for tests. Ask before adding any.
-- **The same non-negotiables as the browser version** (CLAUDE.md): no Claude API calls; sessions
+- **The non-negotiables in CLAUDE.md**: no Claude API calls; sessions
   on the Claude plan only (`Billing.RequirePlan` before every way of starting Claude Code); Claude
   Code's files written only through `SettingsFiles` (backup first, refused if the file changed)
   and `Trash` (moved, never deleted); plugins and MCP servers changed only through Claude Code's
@@ -91,10 +91,14 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   only). `tools/smoke-app.ps1` makes none of them.
 - **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,
   `history-folders.json`, `history-titles.json`, `models.json`, `backups\`, `rewinds\`, `trash\`),
-  so either version reads the other's. Three files are the native app's own: `history-index.json`
-  (the transcript index, a cache), `history-colors.json` (each conversation's tag color, noted
-  from its session as `history-titles.json` notes its name) and `window.json` (the window's
-  layout). Run one version at a time: both keep `terminals.json`.
+  so a PC that ran the browser version keeps its preferences, folders, names and backups. Three
+  files are the native app's own: `history-index.json` (the transcript index, a cache),
+  `history-colors.json` (each conversation's tag color, noted from its session as
+  `history-titles.json` notes its name) and `window.json` (the window's layout).
+- **A PC moving from the browser version** runs `Start-ClaudeDeck.ps1` (its old shortcuts and
+  sign-in task do so on their own): it stops a browser-version server that is still running,
+  removes that version's shortcuts and sign-in task, and opens a window running
+  `Start-ClaudeDeckApp.ps1 -Install`.
 
 ## Design
 

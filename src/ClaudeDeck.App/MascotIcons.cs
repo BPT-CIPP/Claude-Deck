@@ -7,10 +7,10 @@ namespace ClaudeDeck.App;
 
 /// <summary>
 /// The mascot as the taskbar shows it: still ("idle"), sweating in two frames ("working-1",
-/// "working-2": drops on one side, then the other) and with an amber dot ("waiting"). The same
-/// drawing as the browser version's window icon (public/app.js, "window icon"): a 16 x 16 square
-/// with the 14 x 10 grid at 1,3. Each icon holds the sizes Windows picks from, each drawn at its
-/// own size, the grid with crisp edges and the drops and dot smoothed. The title bar's mascot
+/// "working-2": drops on one side, then the other) and with an amber dot ("waiting"). Each is a
+/// 16 x 16 square with the 14 x 10 grid (tools/make-icons.js draws the same grid) at 1,3. Each
+/// icon holds the sizes Windows picks from, each drawn at its own size, the grid with crisp edges
+/// and the drops and dot smoothed. The title bar's mascot
 /// (MainWindow.xaml) takes its drops from here too, so the two always match.
 /// </summary>
 internal static class MascotIcons
