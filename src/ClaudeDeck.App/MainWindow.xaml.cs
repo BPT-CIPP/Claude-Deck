@@ -137,33 +137,53 @@ public sealed partial class MainWindow : Window
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) _ = CheckBilling();
         };
-        Closed += async (_, e) =>
+        // Closing waits for the sessions to end. The title bar's X (and Alt+F4) arrive at the
+        // AppWindow, which is held open while that happens and closed after; a close asked for in
+        // code arrives at the window, and is held the same way.
+        AppWindow.Closing += (sender, e) =>
+        {
+            if (closing) return;
+            e.Cancel = true;
+            _ = ShutDown();
+        };
+        Closed += (sender, e) =>
         {
             if (closing) return;
             e.Handled = true;
-            // Settings that aren't saved are asked about before anything is ended.
-            if (settings.HasUnsavedChanges)
-            {
-                if (leaving) return;
-                leaving = true;
-                var ok = await settings.ConfirmLeave();
-                leaving = false;
-                if (!ok) return;
-            }
-            // Claude gets to finish its transcripts before the window goes.
-            closing = true;
-            Log.Write("Closing");
-            attention.Close();
-            StopUpkeep();
-            await Deck.Stop();
-            Log.Write("Sessions ended");
-            Close();
+            _ = ShutDown();
         };
 
         // For checking the window by eye with nobody at the keyboard: save pictures of it after a
         // while, then close. Set CLAUDE_DECK_CAPTURE to a PNG's path; the terminal pane goes there
         // and the window around it beside it, as <name>.window.png.
         if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE") is { Length: > 0 } picture) _ = CaptureThenClose(picture);
+    }
+
+    private bool shuttingDown;
+
+    /// <summary>
+    /// Ends everything, then closes the window. Settings that aren't saved are asked about first,
+    /// and staying keeps everything running. Claude gets to finish its transcripts before the
+    /// window goes.
+    /// </summary>
+    private async Task ShutDown()
+    {
+        if (shuttingDown || leaving) return;
+        if (settings.HasUnsavedChanges)
+        {
+            leaving = true;
+            var ok = await settings.ConfirmLeave();
+            leaving = false;
+            if (!ok) return;
+        }
+        shuttingDown = true;
+        Log.Write("Closing");
+        attention.Close();
+        StopUpkeep();
+        await Deck.Stop();
+        Log.Write("Sessions ended");
+        closing = true;
+        Close();
     }
 
     /// <summary>Show the files a conversation changed: its session id, its title, and the view to go back to.</summary>
@@ -429,6 +449,17 @@ public sealed partial class MainWindow : Window
             return Deck.History.List().FirstOrDefault();
         }) is { } recent) ChangesWanted?.Invoke(recent.SessionId, recent.Title ?? "Untitled conversation", "history");
         await Task.Delay(TimeSpan.FromSeconds(seconds));
+        // With CLAUDE_DECK_CAPTURE_SIZE ("width,height", or "width,height,x,y" to move it too, in
+        // pixels), the window is resized first and pictured a moment after, to check that it lays
+        // itself out again, on another monitor as well.
+        var size = (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_SIZE") ?? "").Split(',').Select(n => int.TryParse(n, out var v) ? v : (int?)null).ToArray();
+        if (size.Length is 2 or 4 && size.All(n => n is not null))
+        {
+            if (size.Length == 4) AppWindow.MoveAndResize(new Windows.Graphics.RectInt32(size[2]!.Value, size[3]!.Value, size[0]!.Value, size[1]!.Value));
+            else AppWindow.Resize(new Windows.Graphics.SizeInt32(size[0]!.Value, size[1]!.Value));
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Log.Write($"Capture: window {AppWindow.Size.Width}x{AppWindow.Size.Height}, client {AppWindow.ClientSize.Width}x{AppWindow.ClientSize.Height}, root {Root.ActualWidth:0}x{Root.ActualHeight:0} at scale {Root.XamlRoot.RasterizationScale}");
+        }
         try
         {
             // The terminal draws only while it is the view shown, and a picture of it never comes otherwise.

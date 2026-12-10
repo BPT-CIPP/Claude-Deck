@@ -4,7 +4,7 @@
 # on this PC are listed, read only.
 #
 #   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
-#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Installed]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Installed]
 #
 # By default it builds the Debug program and runs that. -Installed runs the program
 # Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
@@ -13,6 +13,7 @@ param(
   [string]$Folder = $env:USERPROFILE,
   [string]$Theme = '',
   [string]$View = '',
+  [string]$Size = '',
   [switch]$Installed
 )
 $ErrorActionPreference = 'Stop'
@@ -40,6 +41,8 @@ $env:CLAUDE_DECK_CAPTURE = $Picture
 $env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = '1'
 $env:CLAUDE_DECK_CAPTURE_START = $Folder
 $env:CLAUDE_DECK_CAPTURE_VIEW = $View
+# Resized to this (pixels) before the picture, to check the window lays itself out again.
+$env:CLAUDE_DECK_CAPTURE_SIZE = $Size
 try {
   $p = Start-Process -FilePath $exe.FullName -PassThru
   if ($p.WaitForExit(60000)) { "exit code: $($p.ExitCode)" } else { $p.Kill(); 'The app was still running after 60 seconds, and was ended.' }
@@ -49,6 +52,6 @@ try {
   $log = Join-Path $data 'logs\claude-deck.log'
   if (Test-Path $log) { 'log:'; Get-Content $log -Tail 30 }
 } finally {
-  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
+  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
   Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 }
