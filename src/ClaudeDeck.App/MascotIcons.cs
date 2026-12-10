@@ -159,7 +159,8 @@ internal static class MascotIcons
     // The whole outline: down the right side, round the bottom, up the left side.
     private static readonly (double X, double Y)[] Outline = Side
         .Concat(Enumerable.Range(1, 31).Select(i => (0.6 * Math.Cos(Math.PI * i / 32), 0.6 * Math.Sin(Math.PI * i / 32))))
-        .Concat(Side.Reverse().Select(p => (-p.X, p.Y)))
+        // Enumerable.Reverse by name: on an array, newer C# takes .Reverse() as the in-place span one.
+        .Concat(Enumerable.Reverse(Side).Select(p => (-p.X, p.Y)))
         .ToArray();
 
     private static bool InDrop(double x, double y)
