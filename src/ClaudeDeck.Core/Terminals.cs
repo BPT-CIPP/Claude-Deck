@@ -105,6 +105,16 @@ public sealed class TerminalManager
     }
 
     // ---- lifecycle -----------------------------------------------------------------------------
+    /// <summary>
+    /// Why Claude Code didn't start, in words the person can act on. Windows reads a claude.exe
+    /// that is empty or only partly written as no program at all (193) or one for another version
+    /// of Windows (216): that's what a session started while Claude Code updates itself meets.
+    /// </summary>
+    internal static string CouldNotStart(string claudePath, Exception ex) =>
+        ex is System.ComponentModel.Win32Exception { NativeErrorCode: 193 or 216 }
+            ? $"Claude Code's program file isn't complete right now ({claudePath}). That happens while Claude Code is updating itself: wait a minute, then start the session again. If it keeps happening, reinstall Claude Code."
+            : $"Claude Code could not start: {ex.Message}";
+
     public TerminalSummary Create(LaunchOptions rawOptions)
     {
         var (o, claude) = Launch.Preflight(rawOptions);
@@ -119,7 +129,7 @@ public sealed class TerminalManager
         lock (sync)
         {
             try { Start(term, claude.Path, args); }
-            catch (Exception ex) { throw new UserError($"Claude Code could not start: {ex.Message}", 500); }
+            catch (Exception ex) { throw new UserError(CouldNotStart(claude.Path, ex), 500); }
             terms[term.Id] = term;
             Save();
         }
@@ -149,7 +159,7 @@ public sealed class TerminalManager
             catch (Exception ex)
             {
                 term.State = "failed";
-                term.LaunchError = $"The terminal could not start: {ex.Message}";
+                term.LaunchError = CouldNotStart(claude.Path, ex);
                 term.StatusSince = Clock.Now();
                 term.EndedAt = term.StatusSince;
                 Notify(term);

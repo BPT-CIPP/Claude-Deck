@@ -14,6 +14,10 @@ public static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        // A program that can't be started (claude.exe half written while Claude Code updates
+        // itself) is an error Claude Deck reports in its window. Without this, Windows also opens
+        // its own "Unsupported 16-Bit Application" dialog over it.
+        SetErrorMode(FailCriticalErrors | NoOpenFileErrorBox);
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var first = AppInstance.FindOrRegisterForKey("ClaudeDeck:" + DeckPaths.DataDir().ToLowerInvariant());
         if (!first.IsCurrent)
@@ -30,6 +34,11 @@ public static class Program
             var app = new App();
         });
     }
+
+    private const uint FailCriticalErrors = 0x0001, NoOpenFileErrorBox = 0x8000;
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
 
     [DllImport("user32.dll")]
     internal static extern bool SetForegroundWindow(IntPtr window);

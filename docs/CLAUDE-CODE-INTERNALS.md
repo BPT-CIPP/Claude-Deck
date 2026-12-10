@@ -60,6 +60,14 @@ sending it.
 
 ## Updating
 
+⚠️ Seen 2026-12-10, updating an npm install to 2.1.341: `bin\claude.exe` (about 300 MB) is
+rewritten where it is. A session started while it was being written failed: Windows answered
+`CreateProcess` with error 216 ("not compatible with the version of Windows"; 193 for an empty
+file) and, unless the starting process has turned off critical-error dialogs (`SetErrorMode`),
+also opened its "Unsupported 16-Bit Application" dialog. Inferred from the file's write time and
+the failure's, not watched as it happened. The native app turns those dialogs off at start and
+names the cause (`Terminals.CouldNotStart`, `test/ClaudeDeck.Tests/PartialProgramTests.cs`).
+
 Read from Claude Code 2.1.308's own code (the JavaScript bundled in `claude.exe`), 2026-10-23:
 
 - ✅ **Only the terminal interface updates Claude Code.** The three places that run the
