@@ -15,6 +15,8 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   header.
 - **The window has a minimum size** that follows the display scale, and the session list narrows
   before the session pane gets too small to show its header.
+- **Preferences and Claude Code settings use the window's full width** in place of a fixed
+  column on the left.
 - **A session shown again after heavy output is drawn whole.** Claude Deck keeps the last part of
   a session's output; when the part that drew the prompt box's lines and the footer has been
   dropped, the screen is redrawn and the terminal's modes (alternate screen, paste, focus and
