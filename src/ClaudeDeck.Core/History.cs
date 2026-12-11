@@ -107,18 +107,18 @@ public static partial class History
 
     public static string Clip(string text, int max) => text.Length > max ? text[..(max - 1)] + "…" : text;
 
-    private static string? Text(JsonElement o, string name) =>
+    internal static string? Text(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+    internal static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static long Count(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var n) ? (long)n : 0;
 
-    private static long? Time(JsonElement o) =>
+    internal static long? Time(JsonElement o) =>
         Text(o, "timestamp") is { } stamp && DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.ToUnixTimeMilliseconds() : null;
 
-    private static Tokens UsageTokens(JsonElement usage) => new()
+    internal static Tokens UsageTokens(JsonElement usage) => new()
     {
         Input = Count(usage, "input_tokens"),
         Output = Count(usage, "output_tokens"),
@@ -127,7 +127,7 @@ public static partial class History
     };
 
     /// <summary>Local command output (for example /context) is an assistant record with a model like &lt;synthetic&gt;.</summary>
-    private static bool RealUsage(JsonElement message, out JsonElement usage)
+    internal static bool RealUsage(JsonElement message, out JsonElement usage)
     {
         usage = default;
         if (!message.TryGetProperty("usage", out usage) || usage.ValueKind != JsonValueKind.Object) return false;
@@ -368,9 +368,9 @@ public static partial class History
     private const int BodyMax = 4000;
 
     /// <summary>Adds what one transcript record says to <paramref name="items"/>. With <paramref name="whole"/>, nothing is cut.</summary>
-    private static void AddRecord(JsonElement o, List<TranscriptItem> items, bool whole)
+    private static void AddRecord(JsonElement o, List<TranscriptItem> items, bool whole, bool sidechain = false)
     {
-        if (Flag(o, "isSidechain")) return;
+        if (!sidechain && Flag(o, "isSidechain")) return;
         var ts = Time(o);
         var type = Text(o, "type");
         if (!o.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
@@ -421,6 +421,21 @@ public static partial class History
 
     private static readonly Dictionary<string, Reading> Readings = [];
     private static long readingClock;
+
+    /// <summary>
+    /// The last messages of a subagent's own transcript (its instructions, text and tool calls). Every
+    /// record in it is a sidechain record, which <see cref="ReadTranscript"/> leaves out.
+    /// </summary>
+    public static List<TranscriptItem> ReadSubagentTranscript(string file, int limit = 60)
+    {
+        var items = new List<TranscriptItem>();
+        ReadRecords(file, 0, new FileInfo(file).Length, o =>
+        {
+            AddRecord(o, items, whole: false, sidechain: true);
+            if (items.Count > limit * 2) items.RemoveRange(0, items.Count - limit);
+        });
+        return items.TakeLast(limit).ToList();
+    }
 
     /// <summary>
     /// A readable conversation: prompts, Claude's text, and one-line tool calls. Thinking is left
@@ -609,6 +624,18 @@ public sealed class HistoryIndex
         {
             if (!bySession.TryGetValue(sessionId, out var file)) return null;
             var total = files[file].Meta.Tokens.Copy();
+            foreach (var entry in subFiles.Values.Where(e => e.Meta.SessionId == sessionId)) total.Add(entry.Meta.Tokens);
+            return total;
+        }
+    }
+
+    /// <summary>What the conversation's subagents used (as far as RefreshSubagents has read them): the part of <see cref="TokensFor"/> that isn't the main conversation's.</summary>
+    public Tokens? SubagentTokensFor(string sessionId)
+    {
+        lock (sync)
+        {
+            if (!bySession.ContainsKey(sessionId)) return null;
+            var total = new Tokens();
             foreach (var entry in subFiles.Values.Where(e => e.Meta.SessionId == sessionId)) total.Add(entry.Meta.Tokens);
             return total;
         }

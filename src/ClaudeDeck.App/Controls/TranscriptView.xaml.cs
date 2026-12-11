@@ -73,6 +73,9 @@ public sealed partial class TranscriptView : UserControl
         else Clear();
     }
 
+    /// <summary>Scrolls to the newest message (after <see cref="SetItems"/>, which starts at the top).</summary>
+    public void ScrollToEnd() => DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true));
+
     /// <summary>A reading in progress: the conversation is hidden behind a progress ring.</summary>
     public void SetLoading(bool value)
     {

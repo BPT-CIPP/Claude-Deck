@@ -1,0 +1,66 @@
+<UserControl
+    x:Class="ClaudeDeck.App.Controls.SubagentsPane"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ClaudeDeck.App.Controls"
+    IsTabStop="False">
+
+    <Grid Background="{ThemeResource DeckSurfaceLayerBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid x:Name="Top" Height="44" Padding="8,0,8,0" ColumnSpacing="6" BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="BackButton" Visibility="Collapsed" Click="OnBack" VerticalAlignment="Center" AutomationProperties.Name="Back to subagents">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE72B;" FontSize="12" />
+                    <TextBlock Text="Back" />
+                </StackPanel>
+            </Button>
+            <TextBlock x:Name="Title" Grid.Column="1" Margin="4,0,0,0" Style="{StaticResource DeckSectionTitleStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button x:Name="CloseButton" Grid.Column="2" Click="OnClose" VerticalAlignment="Center" ToolTipService.ToolTip="Close" AutomationProperties.Name="Close subagents">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                    <TextBlock Text="Close" />
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- What the open subagent is, and how it stands. -->
+        <TextBlock x:Name="DetailLine" Grid.Row="1" Visibility="Collapsed" Margin="14,8,14,2" Style="{StaticResource DeckCaptionStyle}" TextWrapping="Wrap" />
+
+        <Grid Grid.Row="2">
+            <ListView x:Name="List" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick" AutomationProperties.Name="Subagents">
+                <ListView.ItemTemplate>
+                    <DataTemplate x:DataType="local:SubagentItem">
+                        <Grid MinHeight="52" ColumnSpacing="10" Padding="2,6,2,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <local:StatusLamp Lane="{x:Bind Lamp, Mode=OneWay}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{x:Bind Description, Mode=OneWay}" Style="{StaticResource DeckBodyStrongStyle}" TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
+                                <TextBlock Text="{x:Bind SubLine, Mode=OneWay}" Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListView.ItemTemplate>
+            </ListView>
+            <TextBlock x:Name="EmptyText" Visibility="Collapsed" Text="No subagents started in this session" Style="{StaticResource DeckCaptionStyle}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+            <local:TranscriptView x:Name="Detail" Visibility="Collapsed" />
+        </Grid>
+
+        <TextBlock Grid.Row="3" Margin="14,8,14,10" Style="{StaticResource DeckCaptionStyle}" TextWrapping="Wrap"
+                   Text="Stop a running subagent inside Claude Code with /tasks." />
+    </Grid>
+</UserControl>

@@ -74,6 +74,7 @@ public sealed partial class SessionsView : UserControl
             ShowFocusBar();
         };
 
+        InitInsights();
         Header.SizeChanged += (_, _) => UpdateHeaderFit();
         // The list gives up width before the session pane drops below its floor.
         SizeChanged += (_, _) => ApplyListWidth();
@@ -319,6 +320,8 @@ public sealed partial class SessionsView : UserControl
             EmptyClear.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
             TerminalHost.Visibility = Transcript.Visibility = Visibility.Collapsed;
             Strip.IsOpen = false;
+            insightsSession = null;
+            ApplyInspector();
             terminal.Show(null);
             return;
         }
@@ -476,6 +479,7 @@ public sealed partial class SessionsView : UserControl
     private void ShowFacts(SessionView s)
     {
         Facts.Children.Clear();
+        AddSubagentsFact(s);
         void Fact(string label, string? value, bool code = false, string? copy = null)
         {
             if (string.IsNullOrEmpty(value)) return;
@@ -497,9 +501,9 @@ public sealed partial class SessionsView : UserControl
         Fact("Branch", s.GitBranch, code: true);
         Fact("ID", s.SessionId?[..8], code: true, copy: s.SessionId);
         Fact("Model", s.Model, code: true);
-        Fact("Context", s.ContextTokens is { } context ? Deck.Count(context) : null);
+        AddContextFact(s);
         Fact("Cost", s.CostUSD is { } cost ? $"${cost:0.00}" : null);
-        Fact("Tokens", s.Tokens is { Total: > 0 } tokens ? Deck.Count(tokens.Total) : null);
+        AddTokensFact(s);
         Fact("Prompts", s.UserTurns > 0 ? s.UserTurns.ToString() : null);
     }
 
