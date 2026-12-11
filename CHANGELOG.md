@@ -18,6 +18,10 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   conversation first** types `/compact`, waits for it to finish, then ends the session; a time of
   1 hour or more shows a caution, because the prompt cache lasts 1 hour from a session's last
   activity and compacting after it uses more tokens. The session's header says why it ended.
+- **A trash can on Ended and Idle session rows**, on the row under the pointer, the selected row
+  and the row with keyboard focus (also the Delete key). On an ended row it removes the session
+  from the list; on an idle row it ends the session and removes it, with a toast to **Resume**
+  it. Conversations stay in History.
 - **Preferences > Shortcuts** has two buttons. **Add desktop shortcut** puts a Claude Deck shortcut on
   your desktop (same target, icon and description as the installer's Start menu one; a second press
   says it is already there, and a shortcut that points at another copy or at a folder that is gone
