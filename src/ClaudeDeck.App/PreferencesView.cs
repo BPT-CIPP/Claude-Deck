@@ -270,12 +270,12 @@ internal sealed class PreferencesView : UserControl
         var cacheCaution = new InfoBar
         {
             Severity = InfoBarSeverity.Warning, IsClosable = false, Title = "Longer than the prompt cache",
-            Message = $"Compacting more than {AutoEnd.Describe(AutoEnd.CacheMinutes)} after a session's last activity uses more tokens, because the prompt cache has expired by then. Set the time to {AutoEnd.Describe(AutoEnd.CacheMinutes)} or less to compact while the conversation is still cached.",
+            Message = $"A session is compacted a little after its idle time is up, and the prompt cache lasts {AutoEnd.Describe(AutoEnd.CacheMinutes)} from its last activity, so compacting then uses more tokens. Set the time to {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less to compact while the conversation is still cached.",
         };
         void ShowCaution()
         {
             var saved = Prefs.Load();
-            cacheCaution.IsOpen = saved.Flag("autoEnd") && saved.Flag("autoEndCompact") && saved.Number("autoEndMinutes") > AutoEnd.CacheMinutes;
+            cacheCaution.IsOpen = saved.Flag("autoEnd") && saved.Flag("autoEndCompact") && AutoEnd.MissesCache(saved.Number("autoEndMinutes"));
         }
         var compact = Toggle(prefs, "autoEndCompact", ShowCaution);
         void Enable()
@@ -291,15 +291,17 @@ internal sealed class PreferencesView : UserControl
         idleUnit.SelectionChanged += (_, _) =>
         {
             if (filling) return;
-            // The same time in the other unit, to the nearest whole number the unit allows.
+            // The same time in the other unit, rounded up to a whole hour, so switching never shortens it.
             var minutes = Prefs.Load().Number("autoEndMinutes");
             var unit = Unit();
             converting = true;
             Bounds(unit);
-            idleTime.Value = unit == "hours" ? Math.Max(1, Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero)) : minutes;
+            idleTime.Value = AutoEnd.ShownIn(minutes, unit);
             converting = false;
             Save("autoEndMinutes", AutoEnd.ToMinutes(idleTime.Value, unit), ShowCaution);
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(idleTime, "Idle time before a session ends");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(idleUnit, "Idle time unit");
         var on = Toggle(prefs, "autoEnd", Enable);
         Enable();
 

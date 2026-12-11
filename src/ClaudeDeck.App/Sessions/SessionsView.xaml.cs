@@ -824,14 +824,19 @@ public sealed partial class SessionsView : UserControl
         try
         {
             if (!automatic) ErrorBar.IsOpen = false;
+            var begun = Clock.Now();
             Deck.Terminals.Write(s.Id, "\u0003");
             await Task.Delay(150);
             // The session may have gone busy, asked for a permission or ended while the delay ran.
             now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? now;
             sending.Remove(s.Id);
             if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return false; }
+            // Keys the person typed during the pause are in the prompt now: the command would land behind them.
+            if (automatic && autoEnd.TypedSince(s.Id, begun)) { Refuse("something was typed into the session"); return false; }
             sending.Add(s.Id);
             Deck.Terminals.Write(s.Id, command + "\r");
+            // A command the person sent is activity too: an idle session they just changed is not idle.
+            if (!automatic) autoEnd.NoteInput(s.Id, Clock.Now());
             if (PickerCommands.Contains(command)) pickerOpen.Add(s.Id);
         }
         catch (UserError error)

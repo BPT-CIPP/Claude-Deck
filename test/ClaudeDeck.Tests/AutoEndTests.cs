@@ -17,6 +17,15 @@ public class AutoEndTests
 
     private static AutoEndStep? Only(IReadOnlyList<AutoEndStep> steps) => steps.SingleOrDefault();
 
+    /// <summary>Looks every 30 seconds from the time after <paramref name="from"/> up to <paramref name="to"/>, as the window does, and returns every step.</summary>
+    private static List<AutoEndStep> Walk(AutoEnd auto, long from, long to, IReadOnlyList<SessionView> sessions, AutoEndSettings settings, Func<SessionView, bool?>? background = null)
+    {
+        var steps = new List<AutoEndStep>();
+        for (var at = from + 30_000; at < to; at += 30_000) steps.AddRange(auto.Evaluate(sessions, at, settings, background));
+        steps.AddRange(auto.Evaluate(sessions, to, settings, background));
+        return steps;
+    }
+
     [Fact]
     public void An_idle_session_is_ended_once_its_time_is_up_and_not_before()
     {
@@ -81,7 +90,7 @@ public class AutoEndTests
         var auto = new AutoEnd();
         var unknown = Own(since: null);
         Assert.Empty(auto.Evaluate([unknown], 1000 * Minute, Plain));
-        Assert.Empty(auto.Evaluate([unknown], 1059 * Minute, Plain));
+        Assert.Empty(Walk(auto, 1000 * Minute, 1059 * Minute, [unknown], Plain));
         Assert.NotNull(Only(auto.Evaluate([unknown], 1060 * Minute, Plain)));
     }
 
@@ -101,6 +110,147 @@ public class AutoEndTests
         Assert.Empty(auto.Evaluate([Own()], 1000 * Minute, new AutoEndSettings(false, 60, true)));
     }
 
+    [Fact]
+    public void A_session_that_was_asked_to_end_but_is_not_idle_any_more_is_offered_again_at_the_next_look()
+    {
+        var auto = new AutoEnd();
+        Assert.NotNull(Only(auto.Evaluate([Own()], 60 * Minute, Plain)));
+        auto.EndRefused("a");
+        Assert.NotNull(Only(auto.Evaluate([Own()], 60 * Minute + 1500, Plain)));
+    }
+
+    [Fact]
+    public void Typing_is_told_apart_by_the_time_it_happened()
+    {
+        var auto = new AutoEnd();
+        Assert.False(auto.TypedSince("a", 0));
+        auto.NoteInput("a", 100);
+        Assert.True(auto.TypedSince("a", 100));
+        Assert.True(auto.TypedSince("a", 50));
+        Assert.False(auto.TypedSince("a", 101));
+        Assert.False(auto.TypedSince("b", 0));
+    }
+
+    // ---- background work -----------------------------------------------------------------------
+
+    [Fact]
+    public void An_idle_session_with_background_work_is_never_ended_and_its_time_counts_from_when_the_work_is_over()
+    {
+        var auto = new AutoEnd();
+        var asked = new List<string>();
+        var working = true;
+        bool? Background(SessionView s) { asked.Add(s.Id); return working; }
+
+        // Not asked while the time is not up.
+        Assert.Empty(Walk(auto, 0, 59 * Minute, [Own()], Plain, Background));
+        Assert.Empty(asked);
+        // Due, with work in the background: not ended, however long that goes on.
+        Assert.Empty(Walk(auto, 59 * Minute, 300 * Minute, [Own()], Plain, Background));
+        Assert.NotEmpty(asked);
+        // The work finishes at minute 300: its idle time counts from there.
+        working = false;
+        Assert.Empty(Walk(auto, 300 * Minute, 359 * Minute, [Own()], Plain, Background));
+        var end = Only(Walk(auto, 359 * Minute, 360 * Minute + 30_000, [Own()], Plain, Background))!;
+        Assert.Equal(AutoEndKind.End, end.Kind);
+    }
+
+    [Fact]
+    public void A_session_whose_background_work_is_not_known_yet_is_left_for_the_next_look_and_working_ones_are_not_asked()
+    {
+        var auto = new AutoEnd();
+        Assert.Empty(auto.Evaluate([Own()], 60 * Minute, Plain, _ => null));
+        // Known now: ended.
+        Assert.Equal(AutoEndKind.End, Only(auto.Evaluate([Own()], 60 * Minute + 1500, Plain, _ => false))!.Kind);
+
+        var asked = 0;
+        Assert.Empty(auto.Evaluate([Own("w", status: "busy")], 60 * Minute + 3000, Plain, _ => { asked++; return false; }));
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public void A_compact_is_not_sent_to_a_session_with_background_work()
+    {
+        var auto = new AutoEnd();
+        Assert.Empty(Walk(auto, 0, 120 * Minute, [Own()], Compacting, _ => true));
+        // When the work is over the session counts from then, and is compacted an hour on.
+        Assert.Empty(Walk(auto, 120 * Minute, 179 * Minute, [Own()], Compacting, _ => false));
+        Assert.Equal(AutoEndKind.Compact, Only(Walk(auto, 179 * Minute, 180 * Minute + 30_000, [Own()], Compacting, _ => false))!.Kind);
+    }
+
+    // ---- sleep, clock jumps and turning the preference on ---------------------------------------
+
+    [Fact]
+    public void Idle_time_is_awake_time_so_nothing_is_ended_in_a_burst_when_the_PC_wakes()
+    {
+        var auto = new AutoEnd();
+        Assert.Empty(auto.Evaluate([Own("a"), Own("b")], 30 * Minute, Plain));
+        // The next look comes eight hours later, from the waking PC, with the old list.
+        var wake = 30 * Minute + 8 * 60 * Minute;
+        Assert.Empty(auto.Evaluate([Own("a"), Own("b")], wake, Plain));
+        Assert.Empty(Walk(auto, wake, wake + 59 * Minute, [Own("a"), Own("b")], Plain));
+        // Due an hour after the wake.
+        var steps = Walk(auto, wake + 59 * Minute, wake + 60 * Minute, [Own("a"), Own("b")], Plain);
+        Assert.Equal(["a", "b"], steps.Select(s => s.Id).Order());
+    }
+
+    [Fact]
+    public void A_jump_of_the_clock_forward_is_a_gap_too_and_one_backward_ends_nothing()
+    {
+        var auto = new AutoEnd();
+        Assert.Empty(auto.Evaluate([Own()], 10 * Minute, Plain));
+        Assert.Empty(auto.Evaluate([Own()], 10 * Minute + 30_000 + 3 * 24 * 60 * Minute, Plain));
+        var back = new AutoEnd();
+        Assert.Empty(back.Evaluate([Own(since: 100 * Minute)], 120 * Minute, Plain));
+        Assert.Empty(back.Evaluate([Own(since: 100 * Minute)], 10 * Minute, Plain));
+    }
+
+    [Fact]
+    public void Turning_the_preference_on_counts_idle_time_from_that_moment_but_a_start_up_with_it_on_does_not()
+    {
+        var off = new AutoEnd();
+        var five = new AutoEndSettings(false, 60, false);
+        var idleForHours = Own(since: 0);
+        Assert.Empty(Walk(off, 0, 5 * 60 * Minute, [idleForHours], five));
+        // On at hour 5: nothing for an hour, then due.
+        var on = 5 * 60 * Minute + 30_000;
+        Assert.Empty(off.Evaluate([idleForHours], on, Plain));
+        Assert.Empty(Walk(off, on, on + 59 * Minute, [idleForHours], Plain));
+        Assert.NotNull(Only(Walk(off, on + 59 * Minute, on + 60 * Minute, [idleForHours], Plain)));
+
+        // The program starts with it on: a session restored idle counts from its real last activity.
+        var startup = new AutoEnd();
+        Assert.NotNull(Only(startup.Evaluate([Own(since: 0)], 5 * 60 * Minute, Plain)));
+    }
+
+    // ---- the time changed while waiting ---------------------------------------------------------
+
+    [Fact]
+    public void Raising_the_idle_time_during_a_compact_calls_the_auto_end_off_and_ends_nothing()
+    {
+        var auto = new AutoEnd();
+        Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([Own()], 60 * Minute, Compacting))!.Kind);
+        auto.CompactSent("a", 60 * Minute);
+        var longer = new AutoEndSettings(true, 7 * 24 * 60, true);
+        var off = Only(auto.Evaluate([Own(status: "busy", since: 60 * Minute + 1000)], 60 * Minute + 5000, longer))!;
+        Assert.Equal(AutoEndKind.CalledOff, off.Kind);
+        Assert.Contains("idle time was changed", off.Reason);
+        // Idle again after the compact: far from due on the longer time.
+        Assert.Empty(Walk(auto, 60 * Minute + 5000, 70 * Minute, [Own(since: 60 * Minute + 20_000, tokens: 30_000)], longer));
+    }
+
+    [Fact]
+    public void Raising_the_idle_time_while_the_command_is_being_typed_in_calls_it_off_too()
+    {
+        var auto = new AutoEnd();
+        Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([Own()], 60 * Minute, Compacting))!.Kind);
+        var off = Only(auto.Evaluate([Own()], 60 * Minute + 500, new AutoEndSettings(true, 120, true)))!;
+        Assert.Equal(AutoEndKind.CalledOff, off.Kind);
+        // Lowering it does not.
+        var lower = new AutoEnd();
+        lower.Evaluate([Own()], 60 * Minute, Compacting);
+        Assert.Empty(lower.Evaluate([Own()], 60 * Minute + 500, new AutoEndSettings(true, 30, true)));
+    }
+
     // ---- compact first -------------------------------------------------------------------------
 
     [Fact]
@@ -116,9 +266,9 @@ public class AutoEndTests
 
         // Working: waited for, however long within the timeout.
         Assert.Empty(auto.Evaluate([Own(status: "busy", since: due + 2000)], due + 3000, Compacting));
-        Assert.Empty(auto.Evaluate([Own(status: "busy", since: due + 2000)], due + 4 * Minute, Compacting));
-        // Idle again, its status changed after the request: ended.
-        var end = Only(auto.Evaluate([Own(since: due + 20_000)], due + 21_000, Compacting))!;
+        Assert.Empty(Walk(auto, due + 3000, due + 4 * Minute, [Own(status: "busy", since: due + 2000)], Compacting));
+        // Idle again, its status changed after the request and its context shrank: ended.
+        var end = Only(auto.Evaluate([Own(since: due + 4 * Minute + 10_000, tokens: 30_000)], due + 4 * Minute + 20_000, Compacting))!;
         Assert.Equal((AutoEndKind.End, "Compacted, then ended automatically after being idle for 1 hour."), (end.Kind, end.Reason));
     }
 
@@ -129,7 +279,38 @@ public class AutoEndTests
         var auto = new AutoEnd();
         Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([Own()], 60 * Minute, Compacting))!.Kind);
         auto.CompactSent("a", 60 * Minute);
-        Assert.Equal(AutoEndKind.End, Only(auto.Evaluate([Own(since: 60 * Minute + 300)], 60 * Minute + 1500, Compacting))!.Kind);
+        Assert.Equal(AutoEndKind.End, Only(auto.Evaluate([Own(since: 60 * Minute + 300, tokens: 30_000)], 60 * Minute + 1500, Compacting))!.Kind);
+    }
+
+    [Fact]
+    public void A_compact_that_failed_leaves_the_context_as_large_and_the_session_is_ended_saying_so()
+    {
+        // An API error or no network: the status goes busy and idle all the same, and nothing shrinks.
+        var auto = new AutoEnd();
+        Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([Own()], 60 * Minute, Compacting))!.Kind);
+        auto.CompactSent("a", 60 * Minute);
+        var idle = Own(since: 60 * Minute + 4000);
+        Assert.Empty(auto.Evaluate([idle], 60 * Minute + 5000, Compacting)); // the context size may still be catching up
+        Assert.Empty(auto.Evaluate([idle], 60 * Minute + 5000 + AutoEnd.CompactSettleMs - 1, Compacting));
+        var end = Only(auto.Evaluate([idle], 60 * Minute + 5000 + AutoEnd.CompactSettleMs, Compacting))!;
+        Assert.Equal(AutoEndKind.End, end.Kind);
+        Assert.Equal("Ended automatically after being idle for 1 hour. Compacting first did not shrink the conversation.", end.Reason);
+
+        // A context size that shows up a moment after the status still counts as compacted.
+        var late = new AutoEnd();
+        late.Evaluate([Own()], 60 * Minute, Compacting);
+        late.CompactSent("a", 60 * Minute);
+        Assert.Empty(late.Evaluate([Own(since: 60 * Minute + 4000)], 60 * Minute + 5000, Compacting));
+        var done = Only(late.Evaluate([Own(since: 60 * Minute + 4000, tokens: 25_000)], 60 * Minute + 6500, Compacting))!;
+        Assert.Equal("Compacted, then ended automatically after being idle for 1 hour.", done.Reason);
+
+        // No context count at all after it is the same as no shrink.
+        var unknown = new AutoEnd();
+        unknown.Evaluate([Own()], 60 * Minute, Compacting);
+        unknown.CompactSent("a", 60 * Minute);
+        var gone = Own(since: 60 * Minute + 4000, tokens: null);
+        unknown.Evaluate([gone], 60 * Minute + 5000, Compacting);
+        Assert.Contains("did not shrink", Only(unknown.Evaluate([gone], 60 * Minute + 5000 + AutoEnd.CompactSettleMs, Compacting))!.Reason);
     }
 
     [Fact]
@@ -139,14 +320,14 @@ public class AutoEndTests
         auto.Evaluate([Own()], 60 * Minute, Compacting);
         auto.CompactSent("a", 60 * Minute);
         var working = Own(status: "busy", since: 60 * Minute + 1000);
-        Assert.Empty(auto.Evaluate([working], 60 * Minute + AutoEnd.CompactTimeoutMs, Compacting));
+        Assert.Empty(Walk(auto, 60 * Minute, 60 * Minute + AutoEnd.CompactTimeoutMs, [working], Compacting));
         var off = Only(auto.Evaluate([working], 60 * Minute + AutoEnd.CompactTimeoutMs + 1, Compacting))!;
         Assert.Equal(AutoEndKind.CalledOff, off.Kind);
         Assert.Contains("5 minutes", off.Reason);
         // Still working: nothing. Idle later: its time starts from that moment, not from the old one.
-        Assert.Empty(auto.Evaluate([working], 70 * Minute, Compacting));
+        Assert.Empty(Walk(auto, 65 * Minute, 90 * Minute, [working], Compacting));
         var later = Own(since: 90 * Minute);
-        Assert.Empty(auto.Evaluate([later], 149 * Minute, Compacting));
+        Assert.Empty(Walk(auto, 90 * Minute, 149 * Minute, [later], Compacting));
         Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([later], 150 * Minute, Compacting))!.Kind);
     }
 
@@ -161,7 +342,7 @@ public class AutoEndTests
         Assert.Equal(AutoEndKind.CalledOff, off.Kind);
         // Idle again after the compact: that is its latest activity, so it is due an hour after it.
         var idle = Own(since: 60 * Minute + 20_000);
-        Assert.Empty(auto.Evaluate([idle], 120 * Minute, Compacting));
+        Assert.Empty(Walk(auto, 60 * Minute + 6000, 120 * Minute, [idle], Compacting));
         Assert.Equal(AutoEndKind.Compact, Only(auto.Evaluate([idle], 120 * Minute + 20_000, Compacting))!.Kind);
     }
 
@@ -208,7 +389,7 @@ public class AutoEndTests
         var steps = auto.Evaluate([working], 60 * Minute + 5000, Plain);
         Assert.Equal(AutoEndKind.CalledOff, Assert.Single(steps).Kind); // and no End: it is working
         // Once idle again, long enough after its last activity.
-        Assert.Empty(auto.Evaluate([Own(since: 70 * Minute)], 100 * Minute, Plain));
+        Assert.Empty(Walk(auto, 60 * Minute + 5000, 129 * Minute, [Own(since: 70 * Minute)], Plain));
         Assert.Equal(AutoEndKind.End, Only(auto.Evaluate([Own(since: 70 * Minute)], 130 * Minute, Plain))!.Kind);
     }
 
@@ -275,6 +456,25 @@ public class AutoEndTests
         Assert.Equal((5, "minutes"), AutoEnd.Split(5));
         Assert.Equal(180, AutoEnd.ToMinutes(3, "hours"));
         Assert.Equal(45, AutoEnd.ToMinutes(45.4, "minutes"));
+        // 1.5 hours is 90 minutes, not 2 hours; and the unit switch never shortens the time.
+        Assert.Equal(90, AutoEnd.ToMinutes(1.5, "hours"));
+        Assert.Equal(2.0, AutoEnd.ShownIn(89, "hours"));
+        Assert.Equal(1.0, AutoEnd.ShownIn(60, "hours"));
+        Assert.Equal(1.0, AutoEnd.ShownIn(5, "hours")); // the least an hour box takes; saved as 60
+        Assert.Equal(168.0, AutoEnd.ShownIn(10080, "hours"));
+        Assert.Equal(89.0, AutoEnd.ShownIn(89, "minutes"));
+        foreach (var minutes in new[] { 5, 59, 61, 89, 90, 119, 1500, 10079 })
+            Assert.True(AutoEnd.ToMinutes(AutoEnd.ShownIn(minutes, "hours"), "hours") >= minutes || minutes < 60, $"{minutes} minutes shown in hours");
+    }
+
+    [Fact]
+    public void A_time_at_or_above_the_prompt_cache_lifetime_misses_the_cache()
+    {
+        Assert.False(AutoEnd.MissesCache(55));
+        Assert.False(AutoEnd.MissesCache(59));
+        Assert.True(AutoEnd.MissesCache(60));
+        Assert.True(AutoEnd.MissesCache(61));
+        Assert.False(AutoEnd.MissesCache(AutoEnd.CacheSafeMinutes));
     }
 
     // ---- the preferences -----------------------------------------------------------------------

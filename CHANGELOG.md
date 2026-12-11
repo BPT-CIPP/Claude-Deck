@@ -6,6 +6,19 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.5.0] - 2026-12-11
+
+### Added
+- **End idle sessions after a while** (Preferences, Sessions list): an idle session that Claude
+  Deck started ends itself after the time you choose (5 minutes to 7 days, 60 by default) and
+  moves to *Ended*, where it can be resumed and later leaves the list with the clear-ended
+  setting. Sessions that are working or need you are left alone, and so is an idle session that
+  still has a background subagent or shell command running. Idle time counts awake time: after
+  the PC sleeps, or when you turn the setting on, it counts from that moment. **Compact the
+  conversation first** types `/compact`, waits for it to finish, then ends the session; a time of
+  1 hour or more shows a caution, because the prompt cache lasts 1 hour from a session's last
+  activity and compacting after it uses more tokens. The session's header says why it ended.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added
@@ -35,13 +48,6 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   their folders, **Show all** with search and a folder filter, and an entry in Ctrl+K.
 - **Drag conversations onto a folder heading** in History's Folders view; checked conversations
   move together, with Undo.
-- **End idle sessions after a while** (Preferences, Sessions list): an idle session that Claude
-  Deck started ends itself after the time you choose (5 minutes to 7 days, 60 by default) and
-  moves to *Ended*, where it can be resumed and later leaves the list with the clear-ended
-  setting. Sessions that are working or need you are left alone. **Compact the conversation
-  first** types `/compact`, waits for it to finish, then ends the session; compacting within
-  1 hour of a session's last activity uses fewer tokens, because the prompt cache lasts 1 hour.
-  The session's header says why it ended.
 
 ### Changed
 - **History remembers the width of its list.**
@@ -952,6 +958,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.5.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.1...v2.3.0

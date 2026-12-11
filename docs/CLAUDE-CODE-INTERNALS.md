@@ -833,8 +833,12 @@ session (`AutoEnd`, `SessionsView.AutoEnd.cs`).
 instantly, so a real one (a summary written by a model, minutes at the most for a long conversation) was
 not timed. Claude Deck therefore does not look for the `busy` phase, which the 1.5 s status read could
 miss; **a compaction counts as finished when the session is `idle` with a `statusUpdatedAt` later than the
-moment `/compact` was typed**, and the transcript's `compact_boundary` is the confirmation History shows.
-It gives up waiting after 5 minutes of `busy`, after a question from Claude, or when the person types.
+moment `/compact` was typed and its context size is smaller than it was** (`compact_boundary`'s `postTokens`
+is what History reads as the size; the list reads it a moment after the status, so Auto end allows 15 s for
+it to show). ⚠️ A `/compact` that fails (an API error, no network) is inferred to go `busy` and `idle` as well
+and to leave the size as it was, which is why the status change alone is not taken as success; Auto end then
+ends the session and says in its note that compacting did not shrink the conversation. It gives up waiting
+after 5 minutes of `busy`, after a question from Claude, when the person types, or when the idle time is raised.
 
 ⚠️ Claude Code's own **idle compaction** is a setting, `idleCompaction` (Boolean, default `true`; any
 settings file; needs Claude Code 2.1.290; the `/config` row needs 2.1.302). Read in
@@ -846,6 +850,22 @@ request. The schema snapshot in `public/vendor/` (as of 2026-12-11) does not lis
 `autoCompactEnabled` is the key it depends on. It cannot end the session or follow a time the operator
 chose, so Auto end does not use it; the two can both act on one session, and Auto end treats a session
 that went busy under it as active again.
+
+✅ **Background work outlives the turn** (a real transcript written by Claude Code 2.1.332, checked
+2026-12-11): a `Bash` call whose `input` has `run_in_background: true` gets the `tool_result` "Command running
+in background with ID: <id>. Output is being written to: …" (and `toolUseResult.backgroundTaskId`) and the turn
+goes on, so the session reads `idle` while the command still runs. Its end arrives as a
+`<task-notification>` with `<task-id>`, `<tool-use-id>` (the call's id), `<output-file>`, `<status>` and
+`<summary>`, written to the transcript as a `queue-operation` record's `content` and as an `attachment`
+record's `attachment.prompt` (`type: queued_command`, `commandMode: task-notification`); `BackgroundWork` also
+reads a user message's text, the form the subagent notices take (above). `killed` (the task was stopped) was
+seen for a command, `completed` for subagents. `BackgroundWork` reads a command as running from its call until
+a notice with `completed`, `failed`, `killed` or `stopped` names it. ⚠️ Inferred: a background command dies
+with its Claude Code process, so one called before the process started (the status file's `startedAt`) is not
+counted when the session was resumed. A running background subagent is read with `SubagentReader` (the same
+rules as the inspector). Ending a session sends Ctrl+C twice and kills the process tree, which would kill that
+work, so Auto end treats such a session as active (a dev server started in the background keeps its session
+from ever ending).
 
 ⚠️ The prompt cache lasts one hour only for the main conversation on a Claude plan within its included
 usage; with an API key, a cloud provider or usage credits past the plan's limit it lasts five minutes
