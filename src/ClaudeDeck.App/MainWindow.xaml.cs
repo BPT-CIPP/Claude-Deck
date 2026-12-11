@@ -58,6 +58,7 @@ public sealed partial class MainWindow : Window
         sessions.Shortcut += OnShortcut;
         sessions.LayoutChanged += UpdateMinWidth;
         sessions.Notice += Toast;
+        sessions.ErrorNotice += message => Toast(message, null, null, null, InfoBarSeverity.Error);
 
         pages["history"] = history;
         async void GoTo(string id)

@@ -571,6 +571,44 @@ public sealed partial class HistoryPage : UserControl
         AutomationProperties.SetName(PreviewTagChip, $"Tag: {Tags.NameOf(entry.Color)}. Choose to change it.");
         ResumeButton.Label = open ? "Go to session" : "Resume here";
 
+        FillFacts(entry);
+
+        var key = $"{entry.SessionId}:{meta.UpdatedAt}";
+        if (previewShown == key) return;
+        previewShown = key;
+        previewRead = null;
+        Transcript.SetWarning(null);
+        Transcript.SetLoading(true);
+        List<TranscriptItem> items = [];
+        Tokens? all = null, subagents = null;
+        var failed = false;
+        try
+        {
+            items = await Task.Run(() =>
+            {
+                // The subagents' transcripts are read for this one conversation, so Tokens counts them as Sessions does.
+                Deck.History.RefreshSubagents([entry.SessionId]);
+                all = Deck.History.TokensFor(entry.SessionId);
+                subagents = Deck.History.SubagentTokensFor(entry.SessionId);
+                return History.ReadTranscript(meta.File, MaxShown);
+            });
+        }
+        catch (IOException) { failed = true; }
+        if (previewShown != key) return;
+        previewTokens = all is null ? null : (entry.SessionId, all, subagents);
+        FillFacts(entry);
+        previewRead = (entry.SessionId, items.Count);
+        Transcript.EmptyMessage = failed ? "This conversation couldn't be read." : "No messages in this conversation yet.";
+        Transcript.SetItems(items);
+        Transcript.SetWarning(failed ? "Parts of this transcript couldn't be read, so what is shown may be incomplete. Close whatever has the file open and select the conversation again."
+            : items.Count >= MaxShown ? $"Showing the latest {MaxShown:N0} messages. Export has the whole conversation." : null);
+        if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_FIND") is { Length: > 0 } find) Transcript.Find(find);
+    }
+
+    /// <summary>The preview's facts. Tokens joins once the conversation's tokens have been read (the subagents' files too).</summary>
+    private void FillFacts(HistoryEntry entry)
+    {
+        var meta = entry.Meta;
         Facts.Children.Clear();
         void Fact(string label, string? value, bool code = false)
         {
@@ -590,31 +628,37 @@ public sealed partial class HistoryPage : UserControl
         Fact("Started", Time(meta.StartedAt));
         Fact("Prompts", meta.UserTurns.ToString());
         Fact("Cost", meta.CostUSD is { } cost ? $"${cost:0.00} (estimate)" : null);
+        AddTokensFact();
         Fact("Model", meta.Model, code: true);
         Fact("Branch", meta.GitBranch, code: true);
         Fact("Session ID", meta.SessionId, code: true);
         // Links from a transcript are someone else's text: only web addresses are offered.
         if (meta.PrUrl is { } pr && Uri.TryCreate(pr, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps)
             Facts.Children.Add(new HyperlinkButton { Content = "Linked pull request", NavigateUri = link, Padding = new Thickness(0) });
-
-        var key = $"{entry.SessionId}:{meta.UpdatedAt}";
-        if (previewShown == key) return;
-        previewShown = key;
-        previewRead = null;
-        Transcript.SetWarning(null);
-        Transcript.SetLoading(true);
-        List<TranscriptItem> items = [];
-        var failed = false;
-        try { items = await Task.Run(() => History.ReadTranscript(meta.File, MaxShown)); }
-        catch (IOException) { failed = true; }
-        if (previewShown != key) return;
-        previewRead = (entry.SessionId, items.Count);
-        Transcript.EmptyMessage = failed ? "This conversation couldn't be read." : "No messages in this conversation yet.";
-        Transcript.SetItems(items);
-        Transcript.SetWarning(failed ? "Parts of this transcript couldn't be read, so what is shown may be incomplete. Close whatever has the file open and select the conversation again."
-            : items.Count >= MaxShown ? $"Showing the latest {MaxShown:N0} messages. Export has the whole conversation." : null);
-        if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_FIND") is { Length: > 0 } find) Transcript.Find(find);
     }
+
+    /// <summary>"Tokens  48.2k": choosing it opens the breakdown, the same one the Sessions page shows.</summary>
+    private void AddTokensFact()
+    {
+        if (previewTokens is not { } read || read.Id != selectedId || read.All.Total <= 0) return;
+        var button = new HyperlinkButton
+        {
+            Content = new TextBlock { Text = ContextMeter.Count(read.All.Total), Style = Ui.Style("DeckCaptionStyle"), VerticalAlignment = VerticalAlignment.Center },
+            Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        ToolTipService.SetToolTip(button, "Show the breakdown");
+        AutomationProperties.SetName(button, $"Tokens {ContextMeter.Count(read.All.Total)}. Show the breakdown.");
+        var flyout = new Flyout { Content = Ui.TokenBreakdownGrid(read.All, read.Subagents) };
+        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.SetAttachedFlyout(button, flyout);
+        button.Click += (_, _) => Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowAttachedFlyout(button);
+        var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(96) }, new ColumnDefinition() } };
+        row.Children.Add(Ui.Text("Tokens", "DeckLaneHeaderStyle", wrap: false));
+        Grid.SetColumn(button, 1);
+        row.Children.Add(button);
+        Facts.Children.Add(row);
+    }
+
+    private (string Id, Tokens All, Tokens? Subagents)? previewTokens;
 
     // ---- actions on the selected conversation ---------------------------------------------------
     private void ShowError(string message)
@@ -709,6 +753,8 @@ public sealed partial class HistoryPage : UserControl
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(entry.SessionId)));
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
         var empty = previewRead is { Count: 0 } read && read.Id == entry.SessionId;
+        // WinUI 3 shows no tooltip on a disabled menu item, so the reason is a line of its own above the pair.
+        if (empty) items.Add(Ui.MenuItem("Conversation: Nothing to export or find yet", () => { }, enabled: false));
         items.Add(Ui.MenuItem("Export...", () => _ = Export(entry), enabled: !empty, whyDisabled: "Nothing to export yet", glyph: "\uE74E"));
         items.Add(Ui.MenuItem("Find in conversation", () => Transcript.Find(), enabled: !empty, whyDisabled: "Nothing to find yet", glyph: "\uE721"));
         items.Add(new MenuFlyoutSeparator());

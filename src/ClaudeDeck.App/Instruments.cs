@@ -232,7 +232,7 @@ internal sealed class MostTokensDialog : ContentDialog
         Resources["ContentDialogMaxWidth"] = 668.0;
         Title = "Most tokens this week";
         CloseButtonText = "Close";
-        var body = new StackPanel { Width = 620, Spacing = 8 };
+        var body = new StackPanel { MaxWidth = 620, MinWidth = 420, HorizontalAlignment = HorizontalAlignment.Stretch, Spacing = 8 };
         body.Children.Add(Ui.Text(window.Caption, "DeckCaptionStyle"));
         if (rows.Count == 0)
         {
@@ -294,7 +294,7 @@ internal sealed class MostTokensDialog : ContentDialog
             }));
             return;
         }
-        count.Text = found.Count == rows.Count ? $"{found.Count} conversations" : $"{found.Count} of {rows.Count} conversations";
+        count.Text = found.Count == rows.Count ? $"{found.Count} conversation{(found.Count == 1 ? "" : "s")}" : $"{found.Count} of {rows.Count} conversations";
         foreach (var row in found)
         {
             list.Children.Add(UsageMeter.TokenRowButton(row, id =>

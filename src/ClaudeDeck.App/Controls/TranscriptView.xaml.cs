@@ -201,7 +201,7 @@ public sealed partial class TranscriptView : UserControl
         var name = Ui.Text(user ? "You" : "Claude", "DeckLaneHeaderStyle", wrap: false);
         var header = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
         header.Children.Add(name);
-        AutomationProperties.SetHeadingLevel(name, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+        AutomationProperties.SetHeadingLevel(name, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
         if (entry.Item.Ts is { } ms)
         {
             var at = DateTimeOffset.FromUnixTimeMilliseconds(ms).LocalDateTime;
@@ -245,22 +245,41 @@ public sealed partial class TranscriptView : UserControl
             return line;
         }
         var full = new TextBlock { Style = Ui.Style("DeckCodeStyle"), Text = entry.Item.Body ?? detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
-        var expander = new Expander
+        // A disclosure row of our own: the stock Expander's chevron drew inverted when its row was
+        // built while scrolling a virtualized list. The glyph here is set from the row's own state.
+        var chevron = new FontIcon { Glyph = "", FontSize = 11, Foreground = Themes.Brush("DeckTextSecondaryBrush"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        var content = new Grid { ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
+        content.Children.Add(line);
+        Grid.SetColumn(chevron, 1);
+        content.Children.Add(chevron);
+        var header = new Button
         {
-            Header = line, Content = full, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Content = content, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            Padding = new Thickness(4, 5, 4, 5), MinHeight = 30, BorderThickness = new Thickness(0),
+            Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
         };
-        // One compact line: the template's own minimum height (48) lowered, and its 16 px indent pulled back to line up with Claude's text.
-        expander.MinHeight = 30;
-        expander.Margin = new Thickness(-12, 0, 0, 0);
-        var clear = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        expander.Resources["ExpanderChevronButtonSize"] = 28.0;
-        expander.Resources["ExpanderChevronMargin"] = new Thickness(0, 0, 4, 0);
-        expander.Resources["ExpanderBackground"] = clear;
-        expander.Resources["ExpanderHeaderBackground"] = clear;
-        expander.Resources["ExpanderBorderBrush"] = clear;
-        expander.Resources["ExpanderHeaderBorderBrush"] = clear;
-        AutomationProperties.SetName(expander, $"{entry.Item.Name} {detail}");
-        return expander;
+        var body = new Border
+        {
+            Child = full, Visibility = Visibility.Collapsed, Background = Themes.Brush("DeckSurfaceSunkBrush"), BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+            BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(4), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(4, 2, 0, 4),
+        };
+        void Describe()
+        {
+            var open = body.Visibility == Visibility.Visible;
+            chevron.Glyph = open ? "" : "";
+            AutomationProperties.SetItemStatus(header, open ? "Expanded" : "Collapsed");
+        }
+        header.Click += (_, _) =>
+        {
+            body.Visibility = body.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            Describe();
+        };
+        AutomationProperties.SetName(header, $"{entry.Item.Name} {detail}");
+        Describe();
+        var row = new StackPanel();
+        row.Children.Add(header);
+        row.Children.Add(body);
+        return row;
     }
 
     // ---- find ----------------------------------------------------------------------------------

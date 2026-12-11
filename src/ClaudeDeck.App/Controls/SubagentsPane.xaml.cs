@@ -69,6 +69,23 @@ public sealed partial class SubagentsPane : UserControl
         List.ItemsSource = items;
         Detail.EmptyMessage = "No messages from this subagent yet.";
         ShowList();
+        KeyDown += OnPaneKey;
+    }
+
+    /// <summary>Esc steps back: from a subagent's messages to the list, then out of the pane (a dialog closes itself on Esc).</summary>
+    private void OnPaneKey(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || e.Handled || Detail.IsFindOpen) return;
+        if (BackButton.Visibility == Visibility.Visible)
+        {
+            e.Handled = true;
+            OnBack(this, new RoutedEventArgs());
+        }
+        else if (CloseButton.Visibility == Visibility.Visible)
+        {
+            e.Handled = true;
+            OnClose(this, new RoutedEventArgs());
+        }
     }
 
     /// <summary>Takes the latest list (and the time it is measured at). A subagent that is open reloads when its transcript has grown.</summary>
@@ -136,7 +153,7 @@ public sealed partial class SubagentsPane : UserControl
             if (info.Model is { Length: > 0 } model) parts.Add(model);
             parts.Add(SubagentStatus.Label(info.Status));
             if (info.Tokens > 0) parts.Add($"{ContextMeter.Count(info.Tokens)} tokens");
-            if (info.ToolCalls > 0) parts.Add($"{info.ToolCalls} tool calls");
+            if (info.ToolCalls > 0) parts.Add($"{info.ToolCalls} tool call{(info.ToolCalls == 1 ? "" : "s")}");
             DetailLine.Text = string.Join(" · ", parts);
         }
     }

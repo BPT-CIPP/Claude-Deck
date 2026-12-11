@@ -39,6 +39,9 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
     /// <summary>Something to tell the person in passing (a drop attached or refused), with (optionally) one thing they can do about it.</summary>
     public event Action<string, string?, Action?>? Notice;
 
+    /// <summary>A drop that was refused or failed: shown as an error notice, so it is announced and not mistaken for a passing note.</summary>
+    public event Action<string>? DropError;
+
     public TerminalPane(TerminalManager terms)
     {
         this.terms = terms;
@@ -186,7 +189,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
         if (id is null) return;
         if (terms.Find(id) is not { State: "running" })
         {
-            Notice?.Invoke("Resume this session to drop files.", null, null);
+            DropError?.Invoke("Resume this session to drop files.");
             return;
         }
         var files = dropped?.OfType<CoreWebView2File>().Select(f => f.Path).ToList() ?? [];
@@ -203,9 +206,9 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
                 FocusTerminal();
                 Notice?.Invoke(line, null, null);
             }
-            else Notice?.Invoke($"{line}, but the session changed before its path could be typed. Drop the files again.", null, null);
+            else DropError?.Invoke($"{line}, but the session changed before its path could be typed. Drop the files again.");
         }
-        foreach (var refusal in Attachments.RefusedLines(result)) Notice?.Invoke(refusal, null, null);
+        foreach (var refusal in Attachments.RefusedLines(result)) DropError?.Invoke(refusal);
     }
 
     /// <summary>

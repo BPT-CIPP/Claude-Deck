@@ -37,6 +37,7 @@ public sealed partial class SessionsView
         if (noReply) items.Add(Ui.MenuItem(file is null ? "Conversation: Nothing to copy or export yet" : "Conversation: No reply to copy yet", () => { }, enabled: false));
         items.Add(Ui.MenuItem("Copy last reply", () => CopyLastReply(s), enabled: !noReply, glyph: "\uE8C8"));
         items.Add(Ui.MenuItem("Export...", () => ExportConversation(s), enabled: file is not null, glyph: "\uE74E"));
+        if (Transcript.Visibility == Visibility.Visible) items.Add(Ui.MenuItem("Find in conversation", () => Transcript.Find(), enabled: file is not null, keys: "Ctrl+F", glyph: "\uE721"));
         if (s.IsExternal || s.State != "running") return;
         items.Add(Ui.MenuItem("Redraw screen", () => Redraw(s), glyph: "\uE72C"));
     }
@@ -126,7 +127,7 @@ public sealed partial class SessionsView
     private void OnSurfaceDrop(object sender, DragEventArgs e)
     {
         if (Transcript.Visibility != Visibility.Visible || Selected is not { } s) return;
-        Tell(DropRefusal(s) + ".", null, null);
+        ErrorNotice?.Invoke(DropRefusal(s) + ".");
         e.Handled = true;
     }
 }

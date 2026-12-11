@@ -26,7 +26,9 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
 - **A context meter** in the session's facts (used, window and percent, with a bar), and a
   **Compact** button from 70% while the session is idle. It asks first, then types `/compact`.
 - **A token breakdown**: click **Tokens** for input, output, cache read, cache write and
-  subagents.
+  subagents. History's preview shows the same **Tokens** fact with its breakdown.
+- **Compact** and **Subagents** in a session's **More** menu, so both stay reachable when the
+  details are hidden or the context window size is unknown.
 - **A Plugins page** in Claude Code settings: turn installed plugins on and off, browse your
   marketplaces by category and search, and install with the command shown first.
 - **Most tokens this week, in full**: counted from your plan's weekly reset, the top 10 with

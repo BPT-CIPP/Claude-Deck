@@ -265,12 +265,12 @@ public sealed partial class SettingsPage
         }
         foreach (var plugin in list.Installed)
         {
-            var toggle = new ToggleSwitch { IsOn = plugin.Enabled, OnContent = "On", OffContent = "Off", MinWidth = 0, IsEnabled = !cliBusy };
+            var toggle = new ToggleSwitch { IsOn = plugin.Enabled, OnContent = "On", OffContent = "Off", MinWidth = 0, HorizontalAlignment = HorizontalAlignment.Right, IsEnabled = !cliBusy };
             AutomationProperties.SetName(toggle, plugin.Name);
             var current = plugin;
             toggle.Toggled += (_, _) => _ = SetPluginEnabled(current, toggle.IsOn);
             var detail = string.Join(" · ", new[] { plugin.Marketplace, plugin.Version == "unknown" ? null : plugin.Version, plugin.Scope is null or "user" ? null : $"{plugin.Scope} scope" }.Where(d => !string.IsNullOrEmpty(d)));
-            panel.Children.Add(PluginRow(toggle, plugin.Name, detail, plugin.Description, null));
+            panel.Children.Add(PluginRow(null, plugin.Name, detail, plugin.Description, toggle));
         }
     }
 
@@ -300,7 +300,7 @@ public sealed partial class SettingsPage
         foreach (var name in categories) category.Items.Add(name);
         category.SelectedIndex = pluginCategory is null ? 0 : categories.FindIndex(c => string.Equals(c, pluginCategory, StringComparison.OrdinalIgnoreCase)) + 1;
         AutomationProperties.SetName(category, "Category");
-        var search = new TextBox { Text = pluginQuery, PlaceholderText = "Search plugins", MaxWidth = 360, IsSpellCheckEnabled = false };
+        var search = new AutoSuggestBox { Text = pluginQuery, PlaceholderText = "Search plugins", QueryIcon = new SymbolIcon(Symbol.Find), MaxWidth = 360 };
         AutomationProperties.SetName(search, "Search plugins");
         var filters = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { MaxWidth = 360 } } };
         filters.Children.Add(category);
@@ -323,9 +323,11 @@ public sealed partial class SettingsPage
                 count.Text = "No plugins match.";
                 var clear = Ui.Button("Clear filters", () =>
                 {
-                    pluginCategory = null;
-                    pluginQuery = "";
-                    ShowBody();
+                    // The filters are reset in place, so the keyboard stays in the search box instead of being lost to a redraw.
+                    category.SelectedIndex = 0;
+                    search.Text = "";
+                    Fill();
+                    search.Focus(FocusState.Keyboard);
                 });
                 clear.Margin = new Thickness(0, 4, 0, 0);
                 results.Children.Add(clear);
@@ -351,6 +353,12 @@ public sealed partial class SettingsPage
         {
             pluginQuery = search.Text;
             Fill();
+        };
+        search.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape || search.Text.Length == 0) return;
+            search.Text = "";
+            e.Handled = true;
         };
         Fill();
     }

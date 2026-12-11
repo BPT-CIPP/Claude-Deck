@@ -48,6 +48,9 @@ public sealed partial class SessionsView : UserControl
     /// <summary>Something to tell the person in passing, with (optionally) one thing they can do about it.</summary>
     public event Action<string, string?, Action?>? Notice;
 
+    /// <summary>Something that went wrong, told as an error notice.</summary>
+    public event Action<string>? ErrorNotice;
+
     /// <summary>A key the window keeps for itself was pressed in the terminal.</summary>
     public event Action<string>? Shortcut;
 
@@ -63,6 +66,7 @@ public sealed partial class SessionsView : UserControl
         TerminalHost.Child = terminal;
         terminal.Shortcut += key => Shortcut?.Invoke(key);
         terminal.Notice += (message, action, run) => Notice?.Invoke(message, action, run);
+        terminal.DropError += message => ErrorNotice?.Invoke(message);
         // The person typing in the terminal takes over from whatever dialog a menu command opened.
         terminal.UserInput += id => pickerOpen.Remove(id);
         terminal.TerminalFocusChanged += focused =>
@@ -665,6 +669,9 @@ public sealed partial class SessionsView : UserControl
         if (Selected is not { } s) return;
         FillMenu(MoreMenu.Items, s, hide: hidden, primary: false);
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        // The inspector stays reachable when "Hide details" has taken the facts row (and its pill) away.
+        var count = insightsSession == s.Id ? subagents.Count : 0;
+        MoreMenu.Items.Add(Ui.MenuItem(inspectorOpen ? "Hide subagents" : count > 0 ? $"Subagents ({count})" : "Subagents", ToggleInspector, glyph: ""));
         MoreMenu.Items.Add(Ui.MenuItem(state.DetailsHidden ? "Show details" : "Hide details", ToggleDetails, glyph: ""));
     }
 
@@ -775,6 +782,7 @@ public sealed partial class SessionsView : UserControl
         items.Add(Ui.MenuItem("Plugins...", () => SendToClaude(s, "/plugin"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("MCP servers...", () => SendToClaude(s, "/mcp"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("Config...", () => SendToClaude(s, "/config"), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("Compact", () => _ = CompactAsync(s), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("Rewind...", () => SendToClaude(s, "/rewind"), ok, whyDisabled: why));
     }
 

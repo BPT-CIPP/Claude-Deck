@@ -171,7 +171,7 @@ public sealed partial class SessionsView
         content.Children.Add(new TextBlock { Text = SubagentStatus.Count(subagents.Count), Style = Ui.Style("DeckCaptionStyle"), Foreground = Themes.Brush("DeckTextPrimaryBrush"), VerticalAlignment = VerticalAlignment.Center });
         var pill = new Button
         {
-            Content = content, Padding = new Thickness(10, 0, 10, 0), MinHeight = 22, Height = 24, CornerRadius = new CornerRadius(12),
+            Content = content, Padding = new Thickness(10, 0, 10, 0), MinHeight = 22, Height = 24, CornerRadius = new CornerRadius(4),
             Background = Themes.Brush("DeckSurfaceElevatedBrush"), BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
         };
         var summary = running > 0 ? $"{SubagentStatus.Count(subagents.Count)}, {running} running" : SubagentStatus.Count(subagents.Count);
@@ -293,36 +293,7 @@ public sealed partial class SessionsView
         ToolTipService.SetToolTip(button, "Show the breakdown");
         AutomationProperties.SetName(button, $"Tokens {ContextMeter.Count(tokens.Total)}. Show the breakdown.");
 
-        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 4, MinWidth = 220 };
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var rows = TokenBreakdown.Rows(tokens, s.SubagentTokens);
-        for (var i = 0; i < rows.Count; i++)
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            var row = rows[i];
-            var label = new TextBlock { Text = row.Label, Style = Ui.Style(row.IsTotal ? "DeckBodyStrongStyle" : "DeckBodyStyle") };
-            // Right-aligned with tabular numerals, so the digits line up.
-            var count = new TextBlock
-            {
-                Text = row.Count.ToString("N0"), Style = Ui.Style(row.IsTotal ? "DeckBodyStrongStyle" : "DeckBodyStyle"),
-                HorizontalAlignment = HorizontalAlignment.Right, HorizontalTextAlignment = TextAlignment.Right,
-            };
-            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
-            Grid.SetRow(label, i);
-            Grid.SetRow(count, i);
-            Grid.SetColumn(count, 1);
-            if (row.IsTotal)
-            {
-                var rule = new Border { Height = 1, Background = Themes.Brush("DeckBorderSubtleBrush"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -2, 0, 0) };
-                Grid.SetRow(rule, i);
-                Grid.SetColumnSpan(rule, 2);
-                grid.Children.Add(rule);
-                label.Margin = count.Margin = new Thickness(0, 4, 0, 0);
-            }
-            grid.Children.Add(label);
-            grid.Children.Add(count);
-        }
+        var grid = Ui.TokenBreakdownGrid(tokens, s.SubagentTokens);
         var flyout = new Flyout { Content = grid };
         tokensFlyoutOpen = false;
         flyout.Opened += (_, _) => tokensFlyoutOpen = true;

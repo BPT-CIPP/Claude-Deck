@@ -69,7 +69,7 @@ internal static class MarkdownRenderer
     {
         var text = Text(heading.Spans, heading.Level == 1 ? "DeckPageTitleStyle" : heading.Level == 2 ? "DeckSectionTitleStyle" : "DeckBodyStrongStyle", units);
         text.Margin = new Thickness(0, 4, 0, 0);
-        AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        AutomationProperties.SetHeadingLevel(text, heading.Level == 1 ?Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3 : Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level4);
         return text;
     }
 
