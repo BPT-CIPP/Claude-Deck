@@ -177,13 +177,16 @@ internal sealed class PreferencesView : UserControl
             if (!double.IsNaN(e.NewValue)) Save("clearEndedDays", (int)Math.Round(e.NewValue), () => Deck.Live.ClearEnded());
         };
         page.Children.Add(Ui.Section("Sessions list",
+        [
             Ui.Row("Show sessions started outside Claude Deck", "Claude Code running in other terminals, listed with its status.", Toggle(prefs, "showExternal", () => Deck.Live.Poke(0))),
+            .. AutoEndRows(prefs),
             Ui.Row("Clear ended sessions after a while", "Takes them off the Sessions list. Their conversations stay in History.", Toggle(prefs, "clearEnded", () =>
             {
                 days.IsEnabled = Prefs.Load().Flag("clearEnded");
                 Deck.Live.ClearEnded();
             })),
-            Ui.Row("Days an ended session stays listed", "From 1 to 365.", days)));
+            Ui.Row("Days an ended session stays listed", "From 1 to 365.", days),
+        ]));
 
         // ---- Billing ----
         var billing = new ToggleSwitch { IsOn = prefs.AllowApiBilling };
@@ -238,6 +241,84 @@ internal sealed class PreferencesView : UserControl
         page.Children.Add(noMatch);
         ApplySearch();
         filling = false;
+    }
+
+    // ---- Auto end ----
+
+    /// <summary>
+    /// The rows of "End idle sessions after a while": the toggle, the idle time (saved in minutes,
+    /// shown as a number and a unit) and the "Compact the conversation first" sub-option with its
+    /// note and, when the time is longer than the prompt cache lasts, a caution.
+    /// </summary>
+    private FrameworkElement[] AutoEndRows(Prefs prefs)
+    {
+        var (shown, savedUnit) = AutoEnd.Split(prefs.Number("autoEndMinutes"));
+        var idleTime = new NumberBox { SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, Width = 140 };
+        var idleUnit = new ComboBox { Width = 120, Items = { "minutes", "hours" } };
+        string Unit() => idleUnit.SelectedIndex == 1 ? "hours" : "minutes";
+        void Bounds(string unit)
+        {
+            var (least, most) = Prefs.Ranges["autoEndMinutes"];
+            var per = unit == "hours" ? 60 : 1;
+            idleTime.Minimum = Math.Ceiling(least / (double)per);
+            idleTime.Maximum = most / per;
+        }
+        Bounds(savedUnit);
+        idleTime.Value = shown;
+        idleUnit.SelectedIndex = savedUnit == "hours" ? 1 : 0;
+
+        var cacheCaution = new InfoBar
+        {
+            Severity = InfoBarSeverity.Warning, IsClosable = false, Title = "Longer than the prompt cache",
+            Message = $"Compacting more than {AutoEnd.Describe(AutoEnd.CacheMinutes)} after a session's last activity uses more tokens, because the prompt cache has expired by then. Set the time to {AutoEnd.Describe(AutoEnd.CacheMinutes)} or less to compact while the conversation is still cached.",
+        };
+        void ShowCaution()
+        {
+            var saved = Prefs.Load();
+            cacheCaution.IsOpen = saved.Flag("autoEnd") && saved.Flag("autoEndCompact") && saved.Number("autoEndMinutes") > AutoEnd.CacheMinutes;
+        }
+        var compact = Toggle(prefs, "autoEndCompact", ShowCaution);
+        void Enable()
+        {
+            idleTime.IsEnabled = idleUnit.IsEnabled = compact.IsEnabled = Prefs.Load().Flag("autoEnd");
+            ShowCaution();
+        }
+        var converting = false;
+        idleTime.ValueChanged += (_, e) =>
+        {
+            if (!converting && !double.IsNaN(e.NewValue)) Save("autoEndMinutes", AutoEnd.ToMinutes(e.NewValue, Unit()), ShowCaution);
+        };
+        idleUnit.SelectionChanged += (_, _) =>
+        {
+            if (filling) return;
+            // The same time in the other unit, to the nearest whole number the unit allows.
+            var minutes = Prefs.Load().Number("autoEndMinutes");
+            var unit = Unit();
+            converting = true;
+            Bounds(unit);
+            idleTime.Value = unit == "hours" ? Math.Max(1, Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero)) : minutes;
+            converting = false;
+            Save("autoEndMinutes", AutoEnd.ToMinutes(idleTime.Value, unit), ShowCaution);
+        };
+        var on = Toggle(prefs, "autoEnd", Enable);
+        Enable();
+
+        return
+        [
+            Ui.Row("End idle sessions after a while", "Auto end closes a session that has sat idle for the time below, to free up this PC. Only idle sessions running in Claude Deck are ended: one that is working or needs you is left alone. An ended session stays under Ended with its conversation, and can be resumed.", on),
+            Ui.Row("Idle time before a session ends", "From 5 minutes to 7 days, counted from the session's last activity.", Ui.Across(idleTime, idleUnit)),
+            // The sub-option sits in from the toggle it belongs to, with its note beneath it.
+            new StackPanel
+            {
+                Spacing = 8, Margin = new Thickness(24, 0, 0, 0),
+                Children =
+                {
+                    Ui.Row("Compact the conversation first", "When the time is up, types /compact into the session, waits for Claude Code to finish, then ends it. Resuming it later starts from the summary.", compact),
+                    Ui.Text("Compacting within 1 hour of a session's last activity uses fewer tokens, because the prompt cache lasts 1 hour.", "DeckCaptionStyle"),
+                    cacheCaution,
+                },
+            },
+        ];
     }
 
     // ---- Tags ----

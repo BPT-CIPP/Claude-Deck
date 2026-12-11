@@ -98,6 +98,8 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   Launch                    launch options and Claude Code's command line
   PseudoConsole, Terminals  ConPTY; the sessions in the window
   Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
+  AutoEnd                   Preferences' "End idle sessions": which idle own sessions to compact first or
+                            end, and when; `SessionsView.AutoEnd.cs` types /compact and ends them
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
   Attachments               files dropped on a terminal: copied per session, safe names, 40 MB limit

@@ -811,6 +811,49 @@ Claude Deck types these only from the session's Claude Code menu items (More men
 its own running sessions that are idle: one Ctrl+C, then about 150 ms later the command and Enter
 (`SessionsView.SendToClaude`). It never sends Esc or Ctrl+S that way.
 
+## `/compact` typed into a session, and what Auto end relies on (2.1.341)
+
+Auto end (Preferences, "End idle sessions after a while", with the sub-option "Compact the conversation
+first") types `/compact` into an idle session of its own, waits for it to finish and then ends the
+session (`AutoEnd`, `SessionsView.AutoEnd.cs`).
+
+✅ **Probed 2026-12-11 with the real `claude.exe` 2.1.341** in a pseudo-console (through
+`TerminalManager`) against `test/fixtures/mock-anthropic-api.js`, after one prompt had been answered:
+
+- Typing `/compact` and Enter into the idle session makes `~/.claude/sessions/<pid>.json` go `busy` and
+  then `idle` within about 0.2 s (the mock answers at once), with `statusUpdatedAt` moving on both
+  changes. The screen shows "Compacting conversation. (0s)" while it runs.
+- The transcript gets one `{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":
+  "manual","preTokens":…,"postTokens":…}}` line. `History.FoldRecord` already reads `postTokens` as the
+  conversation's size afterwards.
+- A lone Ctrl+C before the command (what `SendToClaude` sends first) leaves the status alone. It leaves
+  the hint "ctrl+c again to exit" on the screen until the next key, which does no harm.
+
+⚠️ **Inferred, not measured**: how long a compaction takes against the real API. The mock answers
+instantly, so a real one (a summary written by a model, minutes at the most for a long conversation) was
+not timed. Claude Deck therefore does not look for the `busy` phase, which the 1.5 s status read could
+miss; **a compaction counts as finished when the session is `idle` with a `statusUpdatedAt` later than the
+moment `/compact` was typed**, and the transcript's `compact_boundary` is the confirmation History shows.
+It gives up waiting after 5 minutes of `busy`, after a question from Claude, or when the person types.
+
+⚠️ Claude Code's own **idle compaction** is a setting, `idleCompaction` (Boolean, default `true`; any
+settings file; needs Claude Code 2.1.290; the `/config` row needs 2.1.302). Read in
+code.claude.com/docs/en/settings-reference#idlecompaction on 2026-12-11; not probed live. It compacts a
+conversation you have stepped away from, and prints a line starting "Compacted while idle, before the
+prompt cache expired" in the terminal. It runs only when the conversation is on the one-hour prompt cache
+TTL, its context has reached 200,000 tokens (changeable) and about an hour has passed since the last
+request. The schema snapshot in `public/vendor/` (as of 2026-12-11) does not list `idleCompaction` yet;
+`autoCompactEnabled` is the key it depends on. It cannot end the session or follow a time the operator
+chose, so Auto end does not use it; the two can both act on one session, and Auto end treats a session
+that went busy under it as active again.
+
+⚠️ The prompt cache lasts one hour only for the main conversation on a Claude plan within its included
+usage; with an API key, a cloud provider or usage credits past the plan's limit it lasts five minutes
+(code.claude.com/docs/en/prompt-caching, "Which TTL each request gets", read 2026-12-11). Sessions in
+Claude Deck run on the plan (`Billing.RequirePlan`), which is why the Preferences note says one hour.
+`/compact` sent while the cache is warm reads the conversation from the cache; after the lifetime has
+passed the summary request reads it as uncached input.
+
 ## Prompt history
 
 ✅ `~/.claude/history.jsonl` is what the terminal's ↑ and Ctrl+R read: one line per prompt, oldest
