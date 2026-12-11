@@ -46,7 +46,9 @@
 .PARAMETER Update
     Builds Claude Deck again after its source was updated, then starts it. This is what
     "Update and restart" in Claude Deck runs. With -WaitFor, it first waits for that process
-    (the Claude Deck being replaced) to end. It never asks a question.
+    (the Claude Deck being replaced) to end. It never asks a question. A failure is shown in the
+    window (which stays open until you press Enter when someone can) and written to
+    %LOCALAPPDATA%\ClaudeDeck\update-error.log.
 
 .PARAMETER WaitFor
     The id of a process to wait for before -Update builds.
@@ -64,11 +66,15 @@
 
 .PARAMETER Yes
     Answers Yes to every question about installing or downloading something, for setup that runs
-    without anyone at the keyboard.
+    without anyone at the keyboard. A Claude Code that is not signed in is not signed in for you
+    (that needs a browser): the script prints the command to run later. winget may still show a
+    Windows administrator prompt (UAC) for machine-wide installs such as Git, the .NET SDK and the
+    WebView2 Runtime. A script run alone with -Yes needs -InstallTo as well.
 
 .PARAMETER InstallTo
     For a script that has no Claude Deck source beside it: the folder to download Claude Deck into,
-    so the script does not ask for one.
+    so the script does not ask for one. Ignored, with a warning, when the source is beside the
+    script.
 
 .EXAMPLE
     .\Start-ClaudeDeckApp.ps1
@@ -154,6 +160,50 @@ function Read-DeckYesNo {
     }
 }
 
+# Runs a native command and returns its output lines and exit code. Under ErrorActionPreference
+# 'Stop', Windows PowerShell 5.1 throws as soon as a native command writes to stderr when that
+# stream is redirected (2>$null, 2>&1, *> $null), so the preference is 'Continue' while it runs.
+# With -Show the output goes to the window as it is written and only the exit code comes back.
+function Invoke-DeckNative {
+    param([string]$FilePath, [string[]]$Arguments = @(), [switch]$Show)
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($Show) {
+            & $FilePath @Arguments | Out-Host
+            $lines = @()
+        } else {
+            $lines = @(& $FilePath @Arguments 2>&1 | ForEach-Object { "$_" })
+        }
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+    return [pscustomobject]@{ Output = @($lines); ExitCode = $code }
+}
+
+# True when this PowerShell was started with -NonInteractive (or an abbreviation of it).
+function Test-DeckNonInteractive {
+    foreach ($a in [Environment]::GetCommandLineArgs()) {
+        if ($a -match '^[-/]noni') { return $true }
+    }
+    return $false
+}
+
+# Keeps the window open until Enter is pressed, when someone can press it: not with
+# -NonInteractive and not when input is redirected.
+function Wait-DeckEnter {
+    if ((Test-DeckNonInteractive) -or [Console]::IsInputRedirected) { return }
+    try { Read-Host 'Press Enter to close this window' | Out-Null } catch { return }
+}
+
+# Says once per run how to get winget.
+function Write-DeckWingetNotice {
+    if ($script:wingetNoticeShown) { return }
+    $script:wingetNoticeShown = $true
+    Write-Warning $wingetAdvice
+}
+
 # True when the folder holding this script also holds Claude Deck's source. A script that was
 # downloaded on its own, or has no file at all, has none.
 function Test-DeckSource {
@@ -182,7 +232,7 @@ function Get-DeckGit {
 function Get-DeckDotnet {
     $cmd = Get-Command dotnet.exe -ErrorAction SilentlyContinue
     if (-not $cmd) { return $null }
-    foreach ($line in (& $cmd.Source --list-sdks 2>$null)) {
+    foreach ($line in (Invoke-DeckNative -FilePath $cmd.Source -Arguments @('--list-sdks')).Output) {
         if ($line -match '^(\d+)\.') {
             if ([int]$Matches[1] -ge 8) { return $cmd.Source }
         }
@@ -241,15 +291,20 @@ function Install-DeckPrerequisite {
 # without the auth command is left alone: there, "claude auth status" would be taken as a prompt.
 function Confirm-ClaudeSignIn {
     param([string]$Claude)
-    $help = (& $Claude --help 2>&1) -join "`n"
+    $help = (Invoke-DeckNative -FilePath $Claude -Arguments @('--help')).Output -join "`n"
     if ($help -notmatch '(?m)^\s+auth\s') { return }
-    & $Claude auth status *> $null
-    if ($LASTEXITCODE -ne 0) {
+    $status = Invoke-DeckNative -FilePath $Claude -Arguments @('auth', 'status')
+    if ($status.ExitCode -ne 0) {
+        if ($Yes) {
+            # The sign-in waits for someone at a browser, which setup without anyone at the keyboard cannot give.
+            Write-Warning 'Claude Code is not signed in yet. -Yes skips the sign-in, which needs a browser. Before you start a session, open a terminal and run: claude auth login'
+            return
+        }
         Write-Output 'Claude Code needs to be signed in to your Claude plan before Claude Deck can start a session. Starting the sign-in: finish it in the browser window that opens.'
-        & $Claude auth login --claudeai
-        & $Claude auth status *> $null
+        Invoke-DeckNative -FilePath $Claude -Arguments @('auth', 'login', '--claudeai') -Show | Out-Null
+        $status = Invoke-DeckNative -FilePath $Claude -Arguments @('auth', 'status')
     }
-    if ($LASTEXITCODE -eq 0) {
+    if ($status.ExitCode -eq 0) {
         Write-Output 'Claude Code is signed in.'
     } else {
         Write-Warning 'Claude Code is not signed in yet. Before you start a session, open a terminal and run: claude auth login'
@@ -269,7 +324,7 @@ function Confirm-DeckPrerequisites {
     if (($Need -contains 'Git') -and -not (Get-DeckGit)) { $missing += 'Git' }
     if (($Need -contains 'Sdk') -and -not (Get-DeckDotnet)) { $missing += 'Sdk' }
     if (($Need -contains 'WebView2') -and -not (Get-DeckWebView2Version)) { $missing += 'WebView2' }
-    if (($missing.Count -gt 0) -and -not (Get-DeckWinget)) { Write-Warning $wingetAdvice }
+    if (($missing.Count -gt 0) -and -not (Get-DeckWinget)) { Write-DeckWingetNotice }
 
     if ($Need -contains 'Git') {
         if ($missing -contains 'Git') {
@@ -329,16 +384,44 @@ function Confirm-DeckPrerequisites {
     }
 }
 
+# Why a folder can't hold Claude Deck, or nothing when it can: it must not be under the Windows
+# folder or Program Files.
+function Get-DeckFolderProblem {
+    param([string]$Folder)
+    $full = $Folder.TrimEnd('\') + '\'
+    foreach ($protected in @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramW6432)) {
+        if (-not $protected) { continue }
+        $prefix = $protected.TrimEnd('\') + '\'
+        if ($full.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            return "$Folder is under $protected, which Windows protects. Choose a folder in your user profile or another location you own (-InstallTo)."
+        }
+    }
+    return $null
+}
+
+# True when the folder, or the nearest folder above it that exists, is inside a git working tree.
+function Test-DeckInGitTree {
+    param([string]$Folder, [string]$Git)
+    $dir = $Folder
+    while ($dir -and -not (Test-Path -LiteralPath $dir)) { $dir = Split-Path -Parent $dir }
+    if (-not $dir) { return $false }
+    $r = Invoke-DeckNative -FilePath $Git -Arguments @('-C', $dir, 'rev-parse', '--is-inside-work-tree')
+    return (($r.ExitCode -eq 0) -and (($r.Output -join ' ') -match 'true'))
+}
+
 # For a script that has no Claude Deck source beside it: makes sure Git is present, settles the
 # folder, downloads Claude Deck there with git clone, and returns the folder. A folder that already
 # holds Claude Deck is used as it is. Nothing is downloaded without a Yes (or -Yes). Messages go
 # through Write-Host because the folder is this function's output.
 function Install-DeckSource {
     param([string]$Folder, [string]$RepoUrl)
+    if ((-not $Folder) -and $Yes) {
+        throw 'With -Yes there is no one to ask which folder to use. Add -InstallTo <folder>, for example -InstallTo "$env:USERPROFILE\Claude-Deck" (a folder your organization''s Defender policy allows programs to be built in).'
+    }
     $git = Get-DeckGit
     if (-not $git) {
         Write-Warning 'Git was not found. Claude Deck is downloaded with it.'
-        if (-not (Get-DeckWinget)) { Write-Warning $wingetAdvice }
+        if (-not (Get-DeckWinget)) { Write-DeckWingetNotice }
         Install-DeckPrerequisite -Name 'Git' -WingetId 'Git.Git' -Url 'https://git-scm.com/download/win' -Note ' Windows may ask for administrator approval.'
         $git = Get-DeckGit
         if (-not $git) {
@@ -347,18 +430,21 @@ function Install-DeckSource {
     }
     Write-Host $defenderAdvice
     if (-not $Folder) {
-        $default = Join-Path (Get-Location).Path 'Claude-Deck'
+        $default = Join-Path $env:USERPROFILE 'Claude-Deck'
         $answer = ''
-        if (-not $Yes) {
-            try { $answer = Read-Host "Folder to put Claude Deck in (press Enter for $default)" } catch { $answer = '' }
-        }
+        try { $answer = Read-Host "Folder to put Claude Deck in (press Enter for $default)" } catch { $answer = '' }
         if ($answer) { $Folder = $answer.Trim().Trim('"') } else { $Folder = $default }
     }
     $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
+    $problem = Get-DeckFolderProblem -Folder $Folder
+    if ($problem) { throw $problem }
     $launcher = Join-Path $Folder 'Start-ClaudeDeckApp.ps1'
     if ((Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath (Join-Path $Folder 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'))) {
         Write-Host "Using the Claude Deck copy that is already in $Folder."
         return $Folder
+    }
+    if (Test-DeckInGitTree -Folder $Folder -Git $git) {
+        throw "$Folder is inside another git working tree. Choose a folder outside it (-InstallTo), so Claude Deck's own repository stays separate."
     }
     if ((Test-Path -LiteralPath $Folder) -and (@(Get-ChildItem -LiteralPath $Folder -Force).Count -gt 0)) {
         throw "$Folder already exists and does not hold Claude Deck. Choose another folder (-InstallTo), or empty this one."
@@ -367,9 +453,9 @@ function Install-DeckSource {
         throw 'Claude Deck was not downloaded. Run this again and answer Yes, or add -Yes.'
     }
     Write-Host "Downloading Claude Deck into $Folder."
-    & $git clone --quiet -- $RepoUrl $Folder | Out-Host
-    if ($LASTEXITCODE -ne 0) {
-        throw "git clone did not finish (exit code $LASTEXITCODE). The lines above say why. Check the network connection and the folder, then run this again."
+    $clone = Invoke-DeckNative -FilePath $git -Arguments @('clone', '--quiet', '--', $RepoUrl, $Folder) -Show
+    if ($clone.ExitCode -ne 0) {
+        throw "git clone did not finish (exit code $($clone.ExitCode)). The lines above say why. Check the network connection and the folder, then run this again."
     }
     if (-not (Test-Path -LiteralPath $launcher)) {
         throw "The download finished, but $launcher is missing. Delete $Folder and run this again."
@@ -472,38 +558,102 @@ function Remove-DeckBrowserVersion {
         [string[]]$ShortcutPaths = $browserShortcuts,
         [string]$TaskName = $browserTaskName
     )
+    # Each step stands alone: one that fails cannot stop the others, or the install or uninstall
+    # that called this.
+
     # A browser-version server records its port and process in runtime.json and its access token
-    # in secret.json. Ask it to stop, as its own -Uninstall did.
-    $runtime = Join-Path $DataDir 'runtime.json'
-    $secret = Join-Path $DataDir 'secret.json'
-    if ((Test-Path -LiteralPath $runtime) -and (Test-Path -LiteralPath $secret)) {
-        $rt = $null
-        try { $rt = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json } catch { $rt = $null }
-        $serverPid = 0
-        $serverPort = 0
-        if ($rt -and [int]::TryParse([string]$rt.pid, [ref]$serverPid) -and [int]::TryParse([string]$rt.port, [ref]$serverPort) -and ($serverPid -gt 0) -and ($serverPid -ne $PID) -and (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
-            try {
-                $token = (Get-Content -LiteralPath $secret -Raw | ConvertFrom-Json).token
-                Invoke-RestMethod -Method Post -Uri ('http://127.0.0.1:{0}/api/shutdown' -f $serverPort) -Headers @{ 'x-deck-token' = $token } -TimeoutSec 10 | Out-Null
-                Write-Output 'Stopped the browser version of Claude Deck.'
-            } catch {
-                Write-Warning "Could not stop the browser version of Claude Deck: $($_.Exception.Message) If its window is still open, close it before using the app."
+    # in secret.json. Ask it to stop, as its own -Uninstall did, when that process is a node
+    # process. A runtime.json whose process has ended, or belongs to another program, is stale:
+    # it is deleted so later runs find nothing.
+    try {
+        $runtime = Join-Path $DataDir 'runtime.json'
+        $secret = Join-Path $DataDir 'secret.json'
+        if (Test-Path -LiteralPath $runtime) {
+            $rt = $null
+            try { $rt = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json } catch { $rt = $null }
+            $serverPid = 0
+            $serverPort = 0
+            if ($rt -and [int]::TryParse([string]$rt.pid, [ref]$serverPid) -and [int]::TryParse([string]$rt.port, [ref]$serverPort) -and ($serverPid -gt 0)) {
+                $proc = $null
+                if ($serverPid -ne $PID) { $proc = Get-Process -Id $serverPid -ErrorAction SilentlyContinue }
+                if ($proc -and ($proc.ProcessName -eq 'node')) {
+                    if (Test-Path -LiteralPath $secret) {
+                        try {
+                            $token = (Get-Content -LiteralPath $secret -Raw | ConvertFrom-Json).token
+                            Invoke-RestMethod -Method Post -Uri ('http://127.0.0.1:{0}/api/shutdown' -f $serverPort) -Headers @{ 'x-deck-token' = $token } -TimeoutSec 10 | Out-Null
+                            Write-Output 'Stopped the browser version of Claude Deck.'
+                        } catch {
+                            Write-Warning "Could not stop the browser version of Claude Deck: $($_.Exception.Message) If its window is still open, close it before using the app."
+                        }
+                    }
+                } else {
+                    Remove-Item -LiteralPath $runtime -Force
+                }
             }
         }
+    } catch {
+        Write-Warning "Could not check for a running browser version of Claude Deck: $($_.Exception.Message)"
     }
 
-    foreach ($p in $ShortcutPaths) { Remove-DeckFile -Path $p }
+    foreach ($p in $ShortcutPaths) {
+        try { Remove-DeckFile -Path $p } catch { Write-Warning "Could not remove ${p}: $($_.Exception.Message)" }
+    }
 
-    $task = $null
-    try { $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { $task = $null }
-    if ($task) {
-        try {
-            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
-            Write-Output "Removed the '$TaskName' sign-in task."
-        } catch {
-            Write-Warning "Could not remove the '$TaskName' sign-in task: $($_.Exception.Message) Remove it in Task Scheduler."
+    # Its sign-in task runs Start-ClaudeDeck.ps1; a task of the same name that does not is left alone.
+    try {
+        $task = Get-ScheduledTask -TaskName $TaskName -TaskPath '\' -ErrorAction SilentlyContinue
+        if ($task -and (Test-DeckBrowserTask -Task $task)) {
+            try {
+                Unregister-ScheduledTask -TaskName $TaskName -TaskPath '\' -Confirm:$false
+                Write-Output "Removed the '$TaskName' sign-in task."
+            } catch {
+                Write-Warning "Could not remove the '$TaskName' sign-in task: $($_.Exception.Message) Remove it in Task Scheduler."
+            }
         }
+    } catch {
+        Write-Verbose "Scheduled tasks could not be read: $($_.Exception.Message)"
     }
+}
+
+# True when one of a scheduled task's actions has Start-ClaudeDeck.ps1 (the browser version's
+# script) in its arguments.
+function Test-DeckBrowserTask {
+    param($Task)
+    foreach ($action in @($Task.Actions)) {
+        if ("$($action.Arguments)" -match 'Start-ClaudeDeck\.ps1') { return $true }
+    }
+    return $false
+}
+
+# The "Claude Deck" shortcuts that start some other copy of the program: each one that exists and
+# whose target is not this copy's ClaudeDeck.exe (as New-DeckShortcut writes it). An unreadable
+# shortcut counts as another copy's.
+function Get-DeckForeignShortcut {
+    param([string[]]$Paths = $shortcutPaths, [string]$Target = $exe)
+    $found = @()
+    foreach ($p in $Paths) {
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        $linked = ''
+        try { $linked = (New-Object -ComObject WScript.Shell).CreateShortcut($p).TargetPath } catch { $linked = '' }
+        if (-not [string]::Equals([string]$linked, $Target, [System.StringComparison]::OrdinalIgnoreCase)) { $found += $p }
+    }
+    return $found
+}
+
+# For -Update: shows a failure in the window, writes it to update-error.log in the data folder,
+# and keeps the window open until Enter when someone can press it.
+function Write-DeckUpdateFailure {
+    param([string]$Message, [string]$LogDir = $dataDir)
+    Write-Host "Claude Deck did not update: $Message" -ForegroundColor Red
+    try {
+        if (-not (Test-Path -LiteralPath $LogDir)) { New-Item -ItemType Directory -Path $LogDir -Force | Out-Null }
+        $logFile = Join-Path $LogDir 'update-error.log'
+        Add-Content -LiteralPath $logFile -Value ('{0}  {1}' -f (Get-Date -Format 's'), $Message)
+        Write-Host "This is also in $logFile"
+    } catch {
+        Write-Host "The log file could not be written: $($_.Exception.Message)"
+    }
+    Wait-DeckEnter
 }
 
 # The whole first-time setup: prerequisites, clean-up of the browser version, build, shortcuts, start.
@@ -525,12 +675,18 @@ if (-not (Test-DeckSource -ScriptPath $scriptPath)) {
     Write-Output 'There is no Claude Deck source beside this script. Setting Claude Deck up from scratch.'
     $folder = Install-DeckSource -Folder $InstallTo -RepoUrl $repoUrl
     $installer = Join-Path $folder 'Start-ClaudeDeckApp.ps1'
-    $installerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Install')
+    $installerArgs = @('-NoProfile')
+    if (Test-DeckNonInteractive) { $installerArgs += '-NonInteractive' }
+    $installerArgs += @('-ExecutionPolicy', 'Bypass', '-File', $installer, '-Install')
     if ($Yes) { $installerArgs += '-Yes' }
     Write-Output "Running the installer from $folder."
-    & $powershellExe @installerArgs
-    if ($LASTEXITCODE -ne 0) { throw "The installer did not finish (exit code $LASTEXITCODE). The lines above say why." }
+    $run = Invoke-DeckNative -FilePath $powershellExe -Arguments $installerArgs -Show
+    if ($run.ExitCode -ne 0) { throw "The installer did not finish (exit code $($run.ExitCode)). The lines above say why." }
     return
+}
+
+if ($InstallTo) {
+    Write-Warning "-InstallTo is for a script that has no Claude Deck source beside it. This script has its source in $root, so -InstallTo is ignored."
 }
 
 if ($Install) {
@@ -565,12 +721,20 @@ if ($RemoveStartup) {
 }
 
 if ($Update) {
-    if ($WaitFor -gt 0) {
-        $old = Get-Process -Id $WaitFor -ErrorAction SilentlyContinue
-        if ($old) { $old.WaitForExit(60000) | Out-Null }
+    try {
+        if ($WaitFor -gt 0) {
+            $old = Get-Process -Id $WaitFor -ErrorAction SilentlyContinue
+            if ($old) { $old.WaitForExit(60000) | Out-Null }
+        }
+        Build-Deck
+        Start-Deck
+    } catch {
+        Write-DeckUpdateFailure -Message $_.Exception.Message
+        exit 1
     }
-    Build-Deck
-    Start-Deck
+    # After the restart, and in its own try so it can never hold the restart up or break it: the
+    # same clean-up -Install does, for a PC that updated from the browser version.
+    try { Remove-DeckBrowserVersion } catch { Write-Verbose "Browser-version clean-up: $($_.Exception.Message)" }
     return
 }
 
@@ -579,10 +743,20 @@ if ($Build) {
     return
 }
 
-# No switches. A program that has never been built gets the full first-time setup.
+# No switches. A program that has never been built gets the full first-time setup, unless a
+# "Claude Deck" shortcut already starts another copy: that shortcut is the PC's Claude Deck, and
+# only -Install repoints it. Then this copy is built and started, and the shortcuts stay as they are.
 if (-not (Test-Path -LiteralPath $exe)) {
-    Write-Output 'Claude Deck has not been built on this PC yet. Setting it up first.'
-    Install-Deck
+    $foreign = @(Get-DeckForeignShortcut)
+    if ($foreign.Count -eq 0) {
+        Write-Output 'Claude Deck has not been built on this PC yet. Setting it up first.'
+        Install-Deck
+        return
+    }
+    Write-Output 'This copy of Claude Deck has not been built yet. Building it.'
+    Build-Deck -Offer
+    Start-Deck
+    Write-Output "Your Claude Deck shortcut ($($foreign[0])) starts a different copy. Run this script with -Install to make this copy the one the shortcuts start."
     return
 }
 

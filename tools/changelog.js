@@ -25,13 +25,13 @@ function section(text, version) {
 
 // The one-line install command: downloads the script to a temp file, then runs it. The script
 // downloads Claude Deck itself when no source sits beside it.
-const INSTALL_ONE_LINER = "$s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s";
+const INSTALL_ONE_LINER = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s";
 
 // Ends every GitHub release's notes; CHANGELOG.md itself carries no copy.
 const INSTALL_NOTES = [
   '## Install or update',
   '',
-  '**New PC.** In Windows PowerShell, from any folder (it asks where to put Claude Deck, and offers to install Git, the .NET 8 SDK, the WebView2 Runtime and Claude Code if they are missing):',
+  '**New PC.** In Windows PowerShell. It asks which folder to put Claude Deck in (a `Claude-Deck` folder in your user profile unless you choose another) and offers to install Git, the .NET 8 SDK, the WebView2 Runtime and Claude Code if they are missing:',
   '',
   '```powershell',
   INSTALL_ONE_LINER,

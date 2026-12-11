@@ -178,8 +178,14 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   SDK (`Microsoft.DotNet.SDK.8`), the WebView2 Runtime (`Microsoft.EdgeWebView2Runtime`; detected by the
   `pv` value under the EdgeUpdate Clients key `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`, per Microsoft's
   WebView2 distribution page) and Claude Code (its official installer, then its sign-in). With no
-  switches, a copy whose program was never built gets the full setup; a built copy only checks
-  whether the source changed, with no winget calls, before starting. A script with no source beside
+  switches, a copy whose program was never built gets the full setup, unless a "Claude Deck"
+  shortcut already starts another copy (`Get-DeckForeignShortcut`): then it only builds and starts,
+  and says to run `-Install` to repoint the shortcuts. A built copy only checks whether the source
+  changed, with no winget calls, before starting. `-Update` shows a failure in its window (held
+  open until Enter when someone can press it) and in `update-error.log` in the data folder, and
+  runs the browser-version clean-up after the restart. Native commands go through
+  `Invoke-DeckNative`: under `$ErrorActionPreference = 'Stop'`, Windows PowerShell 5.1 throws when a
+  native command writes to a redirected stderr (`2>&1`, `2>$null`, `*> $null`). A script with no source beside
   it (downloaded alone) asks for a folder (`-InstallTo` skips the question), clones the repo with
   Git, and runs that copy's `-Install` in the same window. The repository address is `$repoUrl` at
   the top of the script.

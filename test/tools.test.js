@@ -83,11 +83,14 @@ test('release notes are the version section followed by the install instructions
   assert.ok(i > out.indexOf('- A thing.'), 'the install section comes after the changes');
   assert.ok(out.includes(INSTALL_ONE_LINER), 'it carries the one-line install command');
   assert.ok(out.includes('Update and restart'), 'it says how an existing copy updates');
+  assert.ok(!out.includes('from any folder'), 'it names the default folder instead');
+  assert.ok(out.includes('Claude-Deck` folder in your user profile'));
   assert.ok(out.endsWith('\n'));
   assert.strictEqual(notes(changelogText, '9.9.9'), null);
 });
 
-test('the install command downloads the script from main and runs it with the 5.1 flags', () => {
+test('the install command sets TLS 1.2, downloads the script from main and runs it with the 5.1 flags', () => {
+  assert.ok(INSTALL_ONE_LINER.startsWith('[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; '));
   assert.match(INSTALL_ONE_LINER, /raw\.githubusercontent\.com\/BPT-CIPP\/Claude-Deck\/main\/Start-ClaudeDeckApp\.ps1/);
   assert.match(INSTALL_ONE_LINER, /-OutFile \$s; powershell -NoProfile -ExecutionPolicy Bypass -File \$s$/);
 });

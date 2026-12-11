@@ -19,7 +19,13 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   Git, .NET and WebView2 with winget (when winget is missing, it says how to get "App
   Installer"), Claude Code with its official installer. Each offer is a yes/no question that
   defaults to No; `-Yes` answers Yes to all of them, for setup without anyone at the keyboard.
-  Building again after a source change offers a missing .NET SDK the same way.
+  Building again after a source change offers a missing .NET SDK the same way. With `-Yes`, a
+  Claude Code that is not signed in is left for you to sign in later (its sign-in needs a browser).
+- **A failed update stays visible.** If the rebuild after "Update and restart" fails, the window
+  stays open with the reason, and it is saved in `%LOCALAPPDATA%\ClaudeDeck\update-error.log`.
+- **A copy that was never built does not repoint your shortcuts.** When a **Claude Deck** shortcut
+  already starts another copy, running the script in a new copy builds and starts that copy and
+  says to run `-Install` to switch the shortcuts to it.
 
 ### Changed
 - **One script.** `Start-ClaudeDeckApp.ps1` does everything; its switches and what "Update and

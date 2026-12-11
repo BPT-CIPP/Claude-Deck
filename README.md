@@ -56,13 +56,15 @@ the Windows user who will use Claude Deck.
 On a PC with no copy of Claude Deck, paste this into Windows PowerShell:
 
 ```powershell
-$s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s
 ```
 
 It downloads the script to a temporary file and runs it. The script offers Git if needed, asks
-which folder to put Claude Deck in (press Enter for a `Claude-Deck` folder under the current one),
-downloads Claude Deck there, and installs it as below. To skip the folder question, add
-`-InstallTo <folder>` after `-File $s`.
+which folder to put Claude Deck in (press Enter for a `Claude-Deck` folder in your user profile,
+or type a folder your organization's Defender policy allows), downloads Claude Deck there, and
+installs it as below. The folder cannot be under the Windows folder or Program Files, nor inside
+another git working tree. To skip the folder question, add `-InstallTo <folder>` after `-File $s`;
+setup with `-Yes` needs `-InstallTo`.
 
 ### From a copy you already have
 
@@ -72,13 +74,18 @@ In the Claude-Deck folder (a clone, or an unzipped download):
 powershell -ExecutionPolicy Bypass -File .\Start-ClaudeDeckApp.ps1
 ```
 
-A copy that has never been built gets the full setup. `-Install` does the same setup at any time,
-for example after moving the folder.
+A copy that has never been built gets the full setup, unless a **Claude Deck** shortcut already
+starts another copy: then this copy is built and started, the shortcuts stay as they are, and the
+script says to run `-Install` to make this copy the one the shortcuts start. `-Install` does the
+full setup at any time, for example after moving the folder.
 
 ### What it installs and asks
 
 Each step is a yes/no question that defaults to No; `-Yes` answers Yes to all of them, for setup
-without anyone at the keyboard. Windows may ask for administrator approval for the winget installs.
+without anyone at the keyboard. winget may still show a Windows administrator prompt (UAC) for
+machine-wide installs such as Git, the .NET SDK and the WebView2 Runtime. With `-Yes`, a Claude Code
+that is not signed in stays that way (its sign-in needs a browser); the script prints the command
+to run later, `claude auth login`.
 
 - **Git**, **the .NET 8 SDK** and **the WebView2 Runtime**, when missing, with winget. Without
   winget, it says how to get "App Installer" and gives the download link for each.
@@ -116,8 +123,8 @@ folder that is gone it offers to replace it.
 ## Moving from the browser version
 
 Claude Deck 2.0.0 retired the browser version (the Node server in an Edge window). On a PC that
-ran it, run the install command from your Claude-Deck folder (see [Install](#install)). The
-installer stops the browser version if it is still running, and removes its **Start Claude Deck**
+ran it, update the copy first (`git pull` in your Claude-Deck folder), then run the script there
+(see [Install](#install)). The installer stops the browser version if it is still running, and removes its **Start Claude Deck**
 shortcuts and its **Claude Deck** sign-in task. Your preferences, History folders and names, and
 settings backups carry over: the app reads the same data folder (`%LOCALAPPDATA%\ClaudeDeck`). If
 you installed the browser version as an app from Edge, remove it from `edge://apps`.
@@ -131,7 +138,8 @@ command has run once.
 Claude Deck checks GitHub for a newer version each time its window opens, and says so only when
 there is one: **Claude Deck X is available**, with **Update and restart**. That updates the folder,
 closes the window (ending its sessions, which you can resume), rebuilds Claude Deck and opens it
-again. To check right away, choose **Preferences → About → Check for updates**; if Git is
+again; if the rebuild fails, its window stays open with the reason, which is also saved in
+`%LOCALAPPDATA%\ClaudeDeck\update-error.log`. To check right away, choose **Preferences → About → Check for updates**; if Git is
 missing, that offers to install it with `winget`. It updates only a copy on `main` with no changes of its own,
 and leaves any other copy as it is. To update by hand:
 
