@@ -195,8 +195,7 @@ public sealed class NewSessionDialog : ContentDialog
     {
         var body = TagDialog.Build(null, ActualTheme, out var name, out var picker, out var problem, out _);
         body.Width = 320;
-        var create = new Button { Content = "Create", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
-        create.Click += (_, _) =>
+        void Create()
         {
             try
             {
@@ -208,8 +207,25 @@ public sealed class NewSessionDialog : ContentDialog
             {
                 TagDialog.Reject(name, problem, error.Message);
             }
+        }
+        var create = new Button { Content = "Create", Style = (Style)Application.Current.Resources["AccentButtonStyle"] };
+        create.Click += (_, _) => Create();
+        var cancel = new Button { Content = "Cancel" };
+        cancel.Click += (_, _) => flyout.Hide();
+        body.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { create, cancel } });
+        name.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            Create();
         };
-        body.Children.Add(create);
+        // The name box takes the keyboard as the flyout opens.
+        void Focus(object? sender, object args)
+        {
+            flyout.Opened -= Focus;
+            name.Focus(FocusState.Programmatic);
+        }
+        flyout.Opened += Focus;
         return body;
     }
 

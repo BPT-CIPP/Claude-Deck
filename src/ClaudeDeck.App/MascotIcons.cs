@@ -46,7 +46,7 @@ internal static class MascotIcons
     private const double DropStrokeHalf = 0.09; // the outline, 0.18 wide
 
     // Colors as 0xAARRGGBB.
-    private const uint Body = 0xFFD97757, Eye = 0xFF141413, DropFill = 0xFF8FD6D3, DropLine = 0xFF4F9D9A, Gleam = 0xD9FFFFFF, Dot = 0xFFF0B545, DotRing = 0xFF141413;
+    private const uint Body = 0xFFD97757, Eye = 0xFF141413, DropFill = 0xFF8FD6D3, DropLine = 0xFF4F9D9A, Gleam = 0xD9FFFFFF, Dot = 0xFFE39A0B, DotRing = 0xFF141413;
 
     /// <summary>The icon file for one of <see cref="Names"/>, every size in it.</summary>
     public static byte[] Ico(string name) => Pack(Sizes.Select(size => (size, Draw(name, size))).ToList());

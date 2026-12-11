@@ -272,6 +272,9 @@ public sealed partial class MainWindow : Window
     // ---- keys ----------------------------------------------------------------------------------
     private void AddKey(VirtualKey key, VirtualKeyModifiers modifiers, string name)
     {
+        // Root fills the window, and WinUI gives an element with accelerators a tooltip naming
+        // them: left on, hovering anywhere (the terminal pane too) showed "Ctrl+S".
+        Root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
         accelerator.Invoked += (_, e) =>
         {
@@ -398,16 +401,28 @@ public sealed partial class MainWindow : Window
     /// </summary>
     public void Toast(string message, string? action = null, Action? run = null) => Toast(message, action, run, null);
 
-    private void Toast(string message, string? action, Action? run, string? command)
+    private void Toast(string message, string? action, Action? run, string? command, InfoBarSeverity severity = InfoBarSeverity.Informational)
     {
-        var bar = new InfoBar { Message = message, IsOpen = true, IsClosable = true, Severity = InfoBarSeverity.Informational, Background = Themes.Brush("DeckSurfaceElevatedBrush") };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(bar, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var bar = new InfoBar { Message = message, IsOpen = true, IsClosable = true, Severity = severity, Background = Themes.Brush("DeckSurfaceElevatedBrush") };
+        var live = severity == InfoBarSeverity.Error
+            ? Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive
+            : Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetLiveSetting(bar, live);
         void Remove() => Toasts.Children.Remove(bar);
         if (!string.IsNullOrEmpty(command))
         {
             var text = Ui.Text(command, "DeckCodeStyle");
             text.IsTextSelectionEnabled = true;
-            bar.Content = text;
+            bar.Content = new Border
+            {
+                Background = Themes.Brush("DeckSurfaceSunkBrush"),
+                BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(8, 6, 8, 6),
+                Margin = new Thickness(0, 0, 0, 12),
+                Child = text,
+            };
             bar.Tag = command;
             Button? copy = null;
             copy = Ui.Button("Copy command", () =>
@@ -451,12 +466,12 @@ public sealed partial class MainWindow : Window
         var command = Update.Command(error);
         if (string.IsNullOrEmpty(command))
         {
-            Toast(error.Message);
+            Toast(error.Message, null, null, null, InfoBarSeverity.Error);
             return;
         }
         // The message may end with the command (the update refusals do); it is shown on its own line instead.
         var message = error.Message.EndsWith(command, StringComparison.Ordinal) ? error.Message[..^command.Length].TrimEnd() : error.Message;
-        Toast(message, null, null, command);
+        Toast(message, null, null, command, InfoBarSeverity.Error);
     }
 
     // ---- theme, billing ------------------------------------------------------------------------

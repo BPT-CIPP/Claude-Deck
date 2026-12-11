@@ -63,7 +63,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <AutoSuggestBox x:Name="FilterBox" PlaceholderText="Filter sessions" QueryIcon="Filter" TextChanged="OnFilterChanged"
-                                ToolTipService.ToolTip="Filter sessions (/)" AutomationProperties.Name="Filter sessions" />
+                                ToolTipService.ToolTip="Filter sessions (Ctrl+F or /)" AutomationProperties.Name="Filter sessions" />
                 <Button x:Name="SortButton" Grid.Column="1" Width="32" Height="32" Padding="0"
                         ToolTipService.ToolTip="Sort: most recent activity" AutomationProperties.Name="Sort sessions">
                     <FontIcon Glyph="&#xE8CB;" FontSize="14" />
@@ -168,9 +168,9 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <!-- The session's tag, by name and color; choosing it changes the tag. -->
-                    <Button x:Name="TagChip" Padding="8,2,8,2" MinHeight="26" CornerRadius="13" ToolTipService.ToolTip="Tag">
+                    <Button x:Name="TagChip" Padding="8,2,8,2" MinHeight="26" CornerRadius="4" ToolTipService.ToolTip="Tag">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <Ellipse x:Name="TagSwatch" Width="10" Height="10" VerticalAlignment="Center" Stroke="{ThemeResource DeckBorderStrongBrush}" StrokeThickness="1" />
+                            <Border x:Name="TagSwatch" Width="10" Height="10" VerticalAlignment="Center" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource DeckBorderStrongBrush}" />
                             <TextBlock x:Name="TagName" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
                         </StackPanel>
                         <Button.Flyout>

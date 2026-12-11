@@ -6,6 +6,36 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.3.0] - 2026-12-10
+
+### Added
+- **A tag chip in History's preview**, as in a session's header: see a conversation's tag while
+  reading it, and change it there.
+- **History's views are labelled** (Folders, Date, Tags) as well as drawn as icons.
+- **A preview in the tag dialog**, so a color that's hard to see shows before you save it; the New
+  tag flyout in the New session dialog gains Cancel, starts in the name box, and creates on Enter.
+
+### Changed
+- **The session header gives up its buttons one at a time** as the window narrows (Open folder,
+  then Changes, then End session), and More lists only the ones hidden.
+- **Why the Claude Code items in More are off now shows in the menu** ("Claude Code: Resume the
+  session first."); Windows shows no tooltip on a disabled menu item. Model shows the session's
+  model, with the aliases and the specific versions in separate groups.
+- **Tags are squares, not dots**, everywhere, so they're never mistaken for a status lamp; the
+  tag chip has square corners to match.
+- **Claude Code settings has one search box**: in **All settings** the header box filters the
+  settings as you type (with **Clear filter**), and it can go to Common and Raw JSON too.
+- **Preferences' search sits beside the page title**, and finds the Claude Code program's path; an
+  empty search offers **Clear search**. "New tag..." is a plain button.
+- **Errors that suggest a command show as errors**, with the command in a framed box; "Updated to
+  X" offers its rebuild command to copy.
+- The waiting dot on the mascot is the waiting lamp's amber. Search boxes name both keys
+  (Ctrl+F or /).
+
+### Fixed
+- **Hovering anywhere in the window, the terminal too, showed a "Ctrl+S" tooltip.**
+- History's tag colors follow Windows switching between light and dark under Match Windows.
+
 ## [2.2.1] - 2026-12-10
 
 ### Fixed
@@ -866,6 +896,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.3.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.0.2...v2.1.0

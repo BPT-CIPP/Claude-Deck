@@ -35,7 +35,43 @@ internal static class TagDialog
         problem.Foreground = Themes.Brush("DeckDangerBrush");
         problem.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(problem, AutomationLiveSetting.Assertive);
-        return new StackPanel { Spacing = 12, Children = { name, problem, picker } };
+
+        // A live preview: the 5 px strip a list shows, and the chip, in the color being picked.
+        var strip = new Border { Width = 5, Height = 20, CornerRadius = new CornerRadius(2) };
+        var swatch = new Border
+        {
+            Width = 12, Height = 12, CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1),
+            BorderBrush = Themes.Brush("DeckBorderStrongBrush"), VerticalAlignment = VerticalAlignment.Center,
+        };
+        var label = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var chip = new Border
+        {
+            CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1), Padding = new Thickness(8, 3, 8, 3),
+            BorderBrush = Themes.Brush("DeckBorderSubtleBrush"), Background = Themes.Brush("DeckSurfaceLayerBrush"),
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { swatch, label } },
+        };
+        var heading = Ui.Text("Preview", "DeckCaptionStyle");
+        heading.VerticalAlignment = VerticalAlignment.Center;
+        var preview = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { heading, strip, chip } };
+        AutomationProperties.SetName(preview, "Tag preview");
+        var nameBox = name;
+        var colorPicker = picker;
+        var message = problem;
+        void Refresh()
+        {
+            var color = new Microsoft.UI.Xaml.Media.SolidColorBrush(colorPicker.Color);
+            strip.Background = color;
+            swatch.Background = color;
+            label.Text = nameBox.Text.Trim().Length > 0 ? nameBox.Text.Trim() : "Tag name";
+        }
+        nameBox.TextChanged += (_, _) =>
+        {
+            message.Visibility = Visibility.Collapsed;
+            Refresh();
+        };
+        colorPicker.ColorChanged += (_, _) => Refresh();
+        Refresh();
+        return new StackPanel { Spacing = 12, Children = { name, problem, preview, picker } };
     }
 
     /// <summary>Shows what was wrong in the fields' message line and puts the cursor back in the name.</summary>

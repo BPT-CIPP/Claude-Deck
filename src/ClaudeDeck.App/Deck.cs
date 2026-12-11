@@ -98,7 +98,7 @@ internal static class Deck
             var item = new RadioMenuFlyoutItem
             {
                 Text = tag.Name, GroupName = "tag", IsChecked = current == tag.Id,
-                Icon = new FontIcon { Glyph = "\uE91F", Foreground = TagBrush(tag.Id, theme) },
+                Icon = new FontIcon { Glyph = "\uE8EC", Foreground = TagBrush(tag.Id, theme) },
             };
             item.Click += (_, _) => pick(tag.Id);
             yield return item;
@@ -130,12 +130,12 @@ internal static class Deck
     public static Brush TagBrush(string? id, ElementTheme theme) => new SolidColorBrush(TagColor(id, theme));
 
     /// <summary>
-    /// A round swatch of the tag's color with a hairline outline, so a color close to the surface
+    /// A rounded-square swatch of the tag's color with a hairline outline, so a color close to the surface
     /// still shows; no tag is drawn as an empty ring.
     /// </summary>
-    public static Microsoft.UI.Xaml.Shapes.Ellipse Swatch(string? id, ElementTheme theme, double size) => new()
+    public static Border Swatch(string? id, ElementTheme theme, double size) => new()
     {
-        Width = size, Height = size, Fill = TagBrush(id, theme), VerticalAlignment = VerticalAlignment.Center,
-        Stroke = ThemeBrush("DeckBorderStrongBrush", theme), StrokeThickness = 1,
+        Width = size, Height = size, Background = TagBrush(id, theme), VerticalAlignment = VerticalAlignment.Center,
+        CornerRadius = new CornerRadius(3), BorderThickness = new Thickness(1), BorderBrush = ThemeBrush("DeckBorderStrongBrush", theme),
     };
 }

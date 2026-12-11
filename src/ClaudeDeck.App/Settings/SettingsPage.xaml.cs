@@ -443,6 +443,7 @@ public sealed partial class SettingsPage : UserControl
     private void ShowBody()
     {
         cardRefresh.Clear();
+        applyAllFilter = null;
         Body.Child = scope switch
         {
             MarketplacesScope => MarketplacesView(),
