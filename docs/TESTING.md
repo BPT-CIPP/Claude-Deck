@@ -9,7 +9,7 @@ probes of the real `claude.exe` run it against a local mock of the API.
 dotnet test ClaudeDeck.sln                        # the program's logic (test/ClaudeDeck.Tests, xunit)
 powershell -NoProfile -File tools\smoke-app.ps1   # the real window, unattended (below)
 npm run verify    # the three below
-npm run syntax    # parse every .js file, and the launcher scripts with Windows PowerShell 5.1
+npm run syntax    # parse every .js file, and the launcher script with Windows PowerShell 5.1
 npm run changelog # package.json's version is semver and CHANGELOG.md has a section for it
 npm test          # the node:test suite (test/*.test.js): the repo's tools and hooks
 ```

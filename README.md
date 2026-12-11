@@ -34,8 +34,12 @@ and pick up old conversations from history. It also edits your Claude Code setti
 | **Windows 11**, or Windows 10 version 2004 or later | Claude Deck is a Windows program | |
 | **The .NET 8 SDK** | builds Claude Deck on your PC | the installer offers it (`winget install Microsoft.DotNet.SDK.8`) |
 | **Claude Code**, signed in | the sessions themselves | the installer offers its official installer; [Claude Code docs](https://code.claude.com/docs) |
-| **The Microsoft Edge WebView2 Runtime** | draws the terminal pane | part of Windows 11 |
-| **Git** | to download and update Claude Deck | `winget install Git.Git` (Claude Deck offers it when it checks for updates) |
+| **The Microsoft Edge WebView2 Runtime** | draws the terminal pane | part of Windows 11; the installer offers it otherwise (`winget install Microsoft.EdgeWebView2Runtime`) |
+| **Git** | to download and update Claude Deck | the installer offers it (`winget install Git.Git`) |
+| **winget** | installs the four above | part of "App Installer" from the Microsoft Store ([aka.ms/getwinget](https://aka.ms/getwinget)); present on current Windows 10 and 11 |
+
+The installer checks each of these and offers to install what is missing, so the only thing to
+have is Windows and a network connection.
 
 **Where the folder has to be.** The program is built on your own PC, and many managed PCs run a
 Microsoft Defender rule that blocks programs Windows has not seen before. Keep this folder under a
@@ -44,23 +48,62 @@ your PC can tell you which folders those are.
 
 ## Install
 
-1. **Download it.** In PowerShell, from a folder Defender's policy allows (see above):
-   ```powershell
-   git clone https://github.com/BPT-CIPP/Claude-Deck.git
-   cd Claude-Deck
-   ```
-2. **Run the installer**, as the Windows user who will use Claude Deck:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\Start-ClaudeDeckApp.ps1 -Install
-   ```
-   It checks for the .NET 8 SDK and Claude Code and offers to install a missing one (.NET with
-   `winget`, Claude Code with its official installer). If Claude Code isn't signed in, it starts
-   Claude Code's sign-in so you can finish it in your browser. Then it builds Claude Deck into
-   `app\` beside the source, creates **Claude Deck** shortcuts on the desktop and in the Start
-   menu, and starts it, with a short guided tour the first time.
-3. **Pin it.** Preferences > Shortcuts has a **Pin to taskbar** button, which asks Windows to pin
-   it (Windows shows its own confirmation). Right-clicking its taskbar button and choosing
-   **Pin to taskbar** does the same.
+One script, `Start-ClaudeDeckApp.ps1`, takes a PC from nothing to a running Claude Deck. Run it as
+the Windows user who will use Claude Deck.
+
+### From nothing
+
+On a PC with no copy of Claude Deck, paste this into Windows PowerShell:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s
+```
+
+It downloads the script to a temporary file and runs it. The script offers Git if needed, asks
+which folder to put Claude Deck in (press Enter for a `Claude-Deck` folder in your user profile,
+or type a folder your organization's Defender policy allows), downloads Claude Deck there, and
+installs it as below. The folder cannot be under the Windows folder or Program Files, nor inside
+another git working tree. To skip the folder question, add `-InstallTo <folder>` after `-File $s`;
+setup with `-Yes` needs `-InstallTo`.
+
+### From a copy you already have
+
+In the Claude-Deck folder (a clone, or an unzipped download):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\Start-ClaudeDeckApp.ps1
+```
+
+A copy that has never been built gets the full setup, unless a **Claude Deck** shortcut already
+starts another copy: then this copy is built and started, the shortcuts stay as they are, and the
+script says to run `-Install` to make this copy the one the shortcuts start. `-Install` does the
+full setup at any time, for example after moving the folder.
+
+### What it installs and asks
+
+Each step is a yes/no question that defaults to No; `-Yes` answers Yes to all of them, for setup
+without anyone at the keyboard. winget may still show a Windows administrator prompt (UAC) for
+machine-wide installs such as Git, the .NET SDK and the WebView2 Runtime. With `-Yes`, a Claude Code
+that is not signed in stays that way (its sign-in needs a browser); the script prints the command
+to run later, `claude auth login`.
+
+- **Git**, **the .NET 8 SDK** and **the WebView2 Runtime**, when missing, with winget. Without
+  winget, it says how to get "App Installer" and gives the download link for each.
+- **Claude Code**, when missing, with its official installer, then its sign-in in your browser.
+- Then it builds Claude Deck into `app\` beside the source, creates **Claude Deck** shortcuts on the
+  desktop and in the Start menu, and starts it, with a short guided tour the first time.
+
+### Where the folder has to be
+
+The folder must sit under a location your organization's Defender policy excludes from the rule
+that blocks programs Windows has not seen before (see [Requirements](#requirements)). The script
+prints this reminder when it asks for the folder.
+
+### Pin it
+
+Preferences > Shortcuts has a **Pin to taskbar** button, which asks Windows to pin it (Windows
+shows its own confirmation). Right-clicking its taskbar button and choosing **Pin to taskbar** does
+the same.
 
 The shortcuts point at the folder you installed from. If you move the folder, run the installer
 again from the new location. Preferences > Shortcuts > **Add desktop shortcut** reads the
@@ -69,6 +112,8 @@ folder that is gone it offers to replace it.
 
 ```powershell
 .\Start-ClaudeDeckApp.ps1                   # starts it; builds first if its source changed (close Claude Deck first for that)
+.\Start-ClaudeDeckApp.ps1 -Install          # the full setup: checks and offers what is missing, builds, shortcuts, starts
+.\Start-ClaudeDeckApp.ps1 -Yes -Install     # the same, answering Yes to every install question
 .\Start-ClaudeDeckApp.ps1 -Build            # builds again, whether or not anything changed (close Claude Deck first)
 .\Start-ClaudeDeckApp.ps1 -InstallStartup   # starts it each time you sign in (also Preferences > About > Start with Windows)
 .\Start-ClaudeDeckApp.ps1 -RemoveStartup    # stops starting it at sign-in
@@ -78,26 +123,23 @@ folder that is gone it offers to replace it.
 ## Moving from the browser version
 
 Claude Deck 2.0.0 retired the browser version (the Node server in an Edge window). On a PC that
-ran it, run this from your Claude-Deck folder once it's updated:
+ran it, update the copy first (`git pull` in your Claude-Deck folder), then run the script there
+(see [Install](#install)). The installer stops the browser version if it is still running, and removes its **Start Claude Deck**
+shortcuts and its **Claude Deck** sign-in task. Your preferences, History folders and names, and
+settings backups carry over: the app reads the same data folder (`%LOCALAPPDATA%\ClaudeDeck`). If
+you installed the browser version as an app from Edge, remove it from `edge://apps`.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\Start-ClaudeDeck.ps1
-```
-
-The browser version's **Start Claude Deck** shortcuts and its sign-in task run the same script, so
-using either after the update does this for you. It stops the browser version if it's still
-running, removes its **Start Claude Deck** shortcuts and its **Claude Deck** sign-in task, and
-opens a PowerShell window that installs the app as in [Install](#install). Your preferences,
-History folders and names, and settings backups carry over: the app reads the same data folder
-(`%LOCALAPPDATA%\ClaudeDeck`). If you installed the browser version as an app from Edge, remove it
-from `edge://apps`.
+The browser version's **Start Claude Deck** shortcuts and its sign-in task ran
+`Start-ClaudeDeck.ps1`, which Claude Deck 2.6.0 removed, so they stop working until the install
+command has run once.
 
 ## Update
 
 Claude Deck checks GitHub for a newer version each time its window opens, and says so only when
 there is one: **Claude Deck X is available**, with **Update and restart**. That updates the folder,
 closes the window (ending its sessions, which you can resume), rebuilds Claude Deck and opens it
-again. To check right away, choose **Preferences → About → Check for updates**; if Git is
+again; if the rebuild fails, its window stays open with the reason, which is also saved in
+`%LOCALAPPDATA%\ClaudeDeck\update-error.log`. To check right away, choose **Preferences → About → Check for updates**; if Git is
 missing, that offers to install it with `winget`. It updates only a copy on `main` with no changes of its own,
 and leaves any other copy as it is. To update by hand:
 
@@ -137,7 +179,8 @@ From your Claude-Deck folder:
 powershell -ExecutionPolicy Bypass -File .\Start-ClaudeDeckApp.ps1 -Uninstall
 ```
 
-This removes the shortcuts and the start-with-Windows entry. It keeps your Claude Deck data
+This removes the shortcuts and the start-with-Windows entry, and anything the browser version left
+behind. It keeps your Claude Deck data
 (`%LOCALAPPDATA%\ClaudeDeck`), the built program and Claude Code's own files; delete the data
 folder and the Claude-Deck folder to remove those too.
 
