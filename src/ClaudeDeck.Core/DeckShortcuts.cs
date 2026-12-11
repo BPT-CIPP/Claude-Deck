@@ -81,7 +81,7 @@ public static class DeckShortcuts
         alreadyPinned ? "Claude Deck is already pinned to the taskbar."
         : pinned ? "Claude Deck is pinned to the taskbar."
         : startMenuEntry ? "Claude Deck was not pinned."
-        : "Claude Deck was not pinned. Windows pins only programs that have a Start menu entry: run Start-ClaudeDeckApp.ps1 -InstallShortcut, or pin it by hand from its taskbar button.";
+        : "Claude Deck was not pinned. Right-click Claude Deck on the taskbar and choose Pin to taskbar.";
 }
 
 /// <summary>Writes a .lnk through the shell's own IShellLink.</summary>

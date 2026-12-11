@@ -192,7 +192,7 @@ internal sealed class PreferencesView : UserControl
 
         // ---- Shortcuts ----
         page.Children.Add(Ui.Section("Shortcuts",
-            ActionRow("Desktop shortcut", "Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", "Add desktop shortcut", () => AddDesktopShortcut?.Invoke()),
+            ActionRow("Desktop","Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", "Add desktop shortcut", () => AddDesktopShortcut?.Invoke()),
             ActionRow("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", "Pin to taskbar", () => PinToTaskbar?.Invoke())));
 
         // ---- Billing ----
@@ -257,9 +257,9 @@ internal sealed class PreferencesView : UserControl
     // ---- Auto end ----
 
     /// <summary>
-    /// The rows of "End idle sessions after a while": the toggle, the idle time (saved in minutes,
-    /// shown as a number and a unit) and the "Compact the conversation first" sub-option with its
-    /// note and, when the time is longer than the prompt cache lasts, a caution.
+    /// The row of "End idle sessions after a while": the toggle, with the idle time (saved in minutes,
+    /// shown as a number and a unit) and the "Compact the conversation first" option in beneath it and,
+    /// when the time is longer than the prompt cache lasts, a caution.
     /// </summary>
     private FrameworkElement[] AutoEndRows(Prefs prefs)
     {
@@ -280,13 +280,15 @@ internal sealed class PreferencesView : UserControl
 
         var cacheCaution = new InfoBar
         {
-            Severity = InfoBarSeverity.Warning, IsClosable = false, Title = "Longer than the prompt cache",
-            Message = $"A session is compacted a little after its idle time is up, and the prompt cache lasts {AutoEnd.Describe(AutoEnd.CacheMinutes)} from its last activity, so compacting then uses more tokens. Set the time to {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less to compact while the conversation is still cached.",
+            Severity = InfoBarSeverity.Warning, IsClosable = false, Title = "Compacting will miss the prompt cache",
+            Message = $"Claude's prompt cache expires after {AutoEnd.Describe(AutoEnd.CacheMinutes)} of inactivity, so compacting at this timeout uses more tokens. Set the idle time to {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less to compact while the conversation is still cached.",
+            Visibility = Visibility.Collapsed, // closed, it takes no room in the group
         };
         void ShowCaution()
         {
             var saved = Prefs.Load();
             cacheCaution.IsOpen = saved.Flag("autoEnd") && saved.Flag("autoEndCompact") && AutoEnd.MissesCache(saved.Number("autoEndMinutes"));
+            cacheCaution.Visibility = cacheCaution.IsOpen ? Visibility.Visible : Visibility.Collapsed;
         }
         var compact = Toggle(prefs, "autoEndCompact", ShowCaution);
         void Enable()
@@ -316,19 +318,32 @@ internal sealed class PreferencesView : UserControl
         var on = Toggle(prefs, "autoEnd", Enable);
         Enable();
 
-        return
-        [
-            Ui.Row("End idle sessions after a while", "Auto end closes a session that has sat idle for the time below, to free up this PC. Only idle sessions running in Claude Deck are ended: one that is working or needs you is left alone. An ended session stays under Ended with its conversation, and can be resumed.", on),
-            Ui.Row("Idle time before a session ends", "From 5 minutes to 7 days, counted from the session's last activity.", Ui.Across(idleTime, idleUnit)),
-            // The sub-option sits in from the toggle it belongs to, with its note beneath it.
-            new StackPanel
+        // One row of the card: the toggle, and both settings that depend on it sit in together beside a guide line,
+        // so a search for either one shows the toggle above it.
+        var dependent = new Border
+        {
+            Margin = new Thickness(24, 0, 0, 0), Padding = new Thickness(12, 0, 0, 0),
+            BorderThickness = new Thickness(2, 0, 0, 0), BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+            Child = new StackPanel
             {
-                Spacing = 8, Margin = new Thickness(24, 0, 0, 0),
+                Spacing = 12,
                 Children =
                 {
-                    Ui.Row("Compact the conversation first", "When the time is up, types /compact into the session, waits for Claude Code to finish, then ends it. Resuming it later starts from the summary.", compact),
-                    Ui.Text("Compacting within 1 hour of a session's last activity uses fewer tokens, because the prompt cache lasts 1 hour.", "DeckCaptionStyle"),
+                    Ui.Row("Idle time before a session ends", "From 5 minutes to 7 days, counted from the session's last activity.", Ui.Across(idleTime, idleUnit)),
+                    Ui.Row("Compact the conversation first", $"Runs /compact before ending so resuming starts from a summary. Works best at {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less while the {AutoEnd.Describe(AutoEnd.CacheMinutes)} prompt cache is warm.", compact),
                     cacheCaution,
+                },
+            },
+        };
+        return
+        [
+            new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    Ui.Row("End idle sessions after a while", "Auto end closes a session that has sat idle for the time below, to free up this PC. Only idle sessions running in Claude Deck are ended: one that is working or needs you is left alone. An ended session stays under Ended with its conversation, and can be resumed.", on),
+                    dependent,
                 },
             },
         ];

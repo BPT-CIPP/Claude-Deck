@@ -111,7 +111,7 @@ public sealed partial class SettingsPage
     private static TextBlock Note(string text)
     {
         var note = Ui.Text(text, "DeckCaptionStyle");
-        note.MaxWidth = 760;
+        note.MaxWidth = Ui.Size("DeckReadingMaxWidth");
         note.HorizontalAlignment = HorizontalAlignment.Left;
         return note;
     }

@@ -448,7 +448,7 @@ public sealed partial class MainWindow : Window
             switch (outcome.Result)
             {
                 case ShortcutResult.Created:
-                    Toast($"Added a Claude Deck shortcut to your desktop ({spec.Path}).");
+                    Toast("Added a Claude Deck shortcut to your desktop.");
                     break;
                 case ShortcutResult.AlreadyThere:
                     Toast("A Claude Deck shortcut is already on your desktop.");

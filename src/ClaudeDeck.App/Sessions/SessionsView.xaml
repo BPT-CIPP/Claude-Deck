@@ -136,7 +136,7 @@
                                         ToolTipService.ToolTip="{x:Bind TrashLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind TrashLabel, Mode=OneWay}">
                                     <FontIcon Glyph="&#xE74D;" FontSize="14" />
                                 </Button>
-                                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind SubLine, Mode=OneWay}"
+                                <TextBlock Grid.Row="1" Text="{x:Bind SubLine, Mode=OneWay}"
                                            Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
                             </Grid>
                         </Grid>

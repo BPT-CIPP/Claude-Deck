@@ -151,6 +151,6 @@ public class DeckShortcutsTests
         Assert.Equal("Claude Deck is pinned to the taskbar.", DeckShortcuts.PinMessage(pinned: true, alreadyPinned: false, startMenuEntry: true));
         Assert.Equal("Claude Deck is already pinned to the taskbar.", DeckShortcuts.PinMessage(pinned: true, alreadyPinned: true, startMenuEntry: true));
         Assert.Equal("Claude Deck was not pinned.", DeckShortcuts.PinMessage(pinned: false, alreadyPinned: false, startMenuEntry: true));
-        Assert.Contains("Start menu entry", DeckShortcuts.PinMessage(pinned: false, alreadyPinned: false, startMenuEntry: false));
+        Assert.Equal("Claude Deck was not pinned. Right-click Claude Deck on the taskbar and choose Pin to taskbar.", DeckShortcuts.PinMessage(pinned: false, alreadyPinned: false, startMenuEntry: false));
     }
 }

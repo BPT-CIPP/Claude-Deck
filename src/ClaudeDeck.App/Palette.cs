@@ -118,6 +118,7 @@ internal sealed class ShortcutsDialog : ContentDialog
             ("Ctrl+N", "New session"),
             ("Ctrl+B", "Show the session list as lamps only, or in full"),
             ("Ctrl+W", "End the selected session, or remove it once ended"),
+            ("Delete", "Remove an ended session, or end and remove an idle one, in the session list"),
             ("/", "Filter sessions, or search History, settings and preferences"),
             ("Ctrl+F", "Go to the search box of the current view"),
             ("Up, Down", "Move through a list"),

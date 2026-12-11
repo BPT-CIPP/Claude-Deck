@@ -15,13 +15,16 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   setting. Sessions that are working or need you are left alone, and so is an idle session that
   still has a background subagent or shell command running. Idle time counts awake time: after
   the PC sleeps, or when you turn the setting on, it counts from that moment. **Compact the
-  conversation first** types `/compact`, waits for it to finish, then ends the session; a time of
-  1 hour or more shows a caution, because the prompt cache lasts 1 hour from a session's last
-  activity and compacting after it uses more tokens. The session's header says why it ended.
+  conversation first** types `/compact`, waits for it to finish, then ends the session; the idle
+  time and this option sit together under the toggle. A time of 1 hour or more shows a caution
+  (*Compacting will miss the prompt cache*), because the prompt cache expires after 1 hour of
+  inactivity and compacting after it uses more tokens; the option's description suggests 55
+  minutes or less. The session's header says why it ended.
 - **A trash can on Ended and Idle session rows**, on the row under the pointer, the selected row
-  and the row with keyboard focus (also the Delete key). On an ended row it removes the session
-  from the list; on an idle row it ends the session and removes it, with a toast to **Resume**
-  it. Conversations stay in History.
+  and the row with keyboard focus (also the Delete key, listed in the shortcuts dialog). On an
+  ended row it removes the session from the list; on an idle row it ends the session and removes
+  it, with a toast to **Resume** it. Either is one click. Conversations stay in History.
+  A long folder and branch line on a row trims before the trash can.
 - **Preferences > Shortcuts** has two buttons. **Add desktop shortcut** puts a Claude Deck shortcut on
   your desktop (same target, icon and description as the installer's Start menu one; a second press
   says it is already there, and a shortcut that points at another copy or at a folder that is gone
@@ -40,8 +43,8 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
 
 ### Changed
 - **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
-  on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting and
-  plugin descriptions wrap at 760 px. Tables and editors (Plugin marketplaces, MCP servers,
+  on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting, plugin
+  and Preferences row descriptions wrap at 760 px. Tables and editors (Plugin marketplaces, MCP servers,
   Raw JSON, CLAUDE.md) keep the full width.
 
 ## [2.4.0] - 2026-12-11

@@ -190,7 +190,13 @@ internal static class Ui
     {
         AutomationProperties.SetName(control, label);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { Text(label) } };
-        if (!string.IsNullOrEmpty(description)) text.Children.Add(Text(description, "DeckCaptionStyle"));
+        if (!string.IsNullOrEmpty(description))
+        {
+            var caption = Text(description, "DeckCaptionStyle");
+            caption.MaxWidth = Size("DeckReadingMaxWidth");
+            caption.HorizontalAlignment = HorizontalAlignment.Left;
+            text.Children.Add(caption);
+        }
         var grid = new Grid { ColumnSpacing = 16, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
         grid.Children.Add(text);
         control.VerticalAlignment = VerticalAlignment.Center;
