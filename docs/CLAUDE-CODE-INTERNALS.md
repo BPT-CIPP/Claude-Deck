@@ -444,7 +444,14 @@ src/pty-host.ps1), checked against 2.1.303:
   turn was not measured) and a switch to another session and back. Fix: when a viewer attaches and the front has been dropped past the last full draw,
   the console's size is nudged by a row and put back (`TerminalManager.Repaint`), which makes
   both ConPTY and Claude Code draw the whole screen. An ended session cannot be repainted; its screen
-  keeps whatever holes the cut left.
+  keeps whatever holes the cut left. ⚠️ Inferred, not shown to be the owner's cause: the mechanism is
+  reproduced with a stand-in that floods on purpose; no real session was measured writing 512 KB
+  between full draws, and the owner's partly drawn footer ("(shift+tab to cycle)" present, the
+  mode label before it missing) is unexplained by it. Every repaint is now logged (`Terminal <id>:
+  repainting a screen ...` in claude-deck.log); a blank-rules sighting with no such line rules this
+  path out. The one-time modes (`CSI ? 1049 h` alternate screen, `?2004`, `?1004`, mouse, `?25`) are
+  tracked as output passes and sent to the viewer after its reset, because they sit in the dropped
+  front too (`TerminalModes`).
 - ⚠️ A probe started from inside another Claude Code session inherits its `CLAUDE_*` variables and
   `AI_AGENT`, and Claude Code then draws no colors at all in the pseudo-console. Claude Deck itself
   removes only `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`; a Deck started from a Claude Code session

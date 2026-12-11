@@ -30,11 +30,7 @@ public sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
         // Below this the three panes (navigation, session list, session) no longer fit side by side.
-        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
-        {
-            presenter.PreferredMinimumWidth = MinWindowWidth;
-            presenter.PreferredMinimumHeight = MinWindowHeight;
-        }
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.PreferredMinimumHeight = MinWindowHeight;
         var icon = Path.Combine(AppContext.BaseDirectory, "claude-deck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         ApplyTheme();
@@ -60,6 +56,7 @@ public sealed partial class MainWindow : Window
             attention.Show(needsYou, working);
         };
         sessions.Shortcut += OnShortcut;
+        sessions.LayoutChanged += UpdateMinWidth;
         sessions.Notice += Toast;
 
         pages["history"] = history;
@@ -149,7 +146,17 @@ public sealed partial class MainWindow : Window
         for (var i = 0; i < Views.Length; i++) AddKey(VirtualKey.Number1 + i, VirtualKeyModifiers.Menu, $"alt+{i + 1}");
         Root.KeyDown += OnRootKey;
 
-        Root.SizeChanged += (_, e) => Nav.PaneDisplayMode = e.NewSize.Width >= 1280 && !paneNarrowed ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.LeftCompact;
+        Root.SizeChanged += (_, e) =>
+        {
+            Nav.PaneDisplayMode = e.NewSize.Width >= 1280 && !paneNarrowed ? NavigationViewPaneDisplayMode.Left : NavigationViewPaneDisplayMode.LeftCompact;
+            UpdateMinWidth();
+        };
+        // A display scale change (another monitor, the Windows setting) changes what a pixel is.
+        Root.Loaded += (_, _) =>
+        {
+            Root.XamlRoot.Changed += (_, _) => UpdateMinWidth();
+            UpdateMinWidth();
+        };
         Activated += (_, e) =>
         {
             if (e.WindowActivationState != WindowActivationState.Deactivated) _ = CheckBilling();
@@ -178,6 +185,18 @@ public sealed partial class MainWindow : Window
 
     /// <summary>The smallest the window can be made, in pixels.</summary>
     private const int MinWindowWidth = 720, MinWindowHeight = 520;
+
+    /// <summary>
+    /// The window's least width: the compact navigation pane plus what the session view needs
+    /// (list, splitter and a session pane its header fits in), in physical pixels at the display's scale.
+    /// </summary>
+    private void UpdateMinWidth()
+    {
+        if (AppWindow.Presenter is not Microsoft.UI.Windowing.OverlappedPresenter presenter) return;
+        var scale = Root.XamlRoot?.RasterizationScale ?? 1.0;
+        var width = (int)Math.Ceiling(scale * (Nav.CompactPaneLength + sessions.MinViewWidth));
+        presenter.PreferredMinimumWidth = Math.Max(MinWindowWidth, width);
+    }
 
     private bool shuttingDown;
 
@@ -274,6 +293,8 @@ public sealed partial class MainWindow : Window
 
     private void OnPaneToggle(TitleBar sender, object args)
     {
+        // The open navigation pane is offered only where the session view still fits beside it.
+        if (Nav.PaneDisplayMode != NavigationViewPaneDisplayMode.Left && Root.ActualWidth < Nav.OpenPaneLength + sessions.MinViewWidth) return;
         paneNarrowed = Nav.PaneDisplayMode == NavigationViewPaneDisplayMode.Left;
         Nav.PaneDisplayMode = paneNarrowed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
     }
@@ -528,12 +549,16 @@ public sealed partial class MainWindow : Window
         if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_SWITCH") == "1" && Deck.Terminals.List().FirstOrDefault() is { } first)
         {
             var folder2 = Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_START") ?? "";
-            var second = Deck.Terminals.Create(new LaunchOptions { Cwd = folder2, Name = "Second", Color = "red" });
-            await Task.Delay(TimeSpan.FromSeconds(2));
-            sessions.Select(second.Id, focus: false);
-            await Task.Delay(TimeSpan.FromSeconds(2));
-            sessions.Select(first.Id, focus: false);
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            try
+            {
+                var second = Deck.Terminals.Create(new LaunchOptions { Cwd = folder2, Name = "Second", Color = "red" });
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                sessions.Select(second.Id, focus: false);
+                await Task.Delay(TimeSpan.FromSeconds(2));
+                sessions.Select(first.Id, focus: false);
+                await Task.Delay(TimeSpan.FromSeconds(3));
+            }
+            catch (UserError error) { Log.Write($"Capture: {error.Message}"); }
         }
         // With CLAUDE_DECK_CAPTURE_SELECT, "outside" picks the outside session with the longest title
         // (the header at its widest), and "ended" ends the started session and picks it.

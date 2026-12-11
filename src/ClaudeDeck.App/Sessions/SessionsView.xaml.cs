@@ -22,6 +22,15 @@ public sealed partial class SessionsView : UserControl
     private static readonly string[] LaneOrder = ["needs-you", "working", "idle", "ended"];
     private const double DefaultListWidth = 280, MinListWidth = 220, MaxListWidth = 420, RailWidth = 56;
 
+    /// <summary>The least room the session pane keeps, in effective pixels: the header's lamp, primary button and More, with a little of the title.</summary>
+    private const double MinSessionWidth = 380;
+
+    /// <summary>Raised when the least width this view needs changes.</summary>
+    public event Action? LayoutChanged;
+
+    /// <summary>The narrowest this view can be laid out without clipping the session pane, in effective pixels.</summary>
+    public double MinViewWidth => (state.RailCollapsed ? RailWidth : MinListWidth) + Splitter.Width + MinSessionWidth;
+
     private readonly ObservableCollection<LaneGroup> lanes = [];
     private readonly Dictionary<string, SessionRow> rows = [];
     private readonly TerminalPane terminal;
@@ -66,6 +75,8 @@ public sealed partial class SessionsView : UserControl
         };
 
         Header.SizeChanged += (_, _) => UpdateHeaderFit();
+        // The list gives up width before the session pane drops below its floor.
+        SizeChanged += (_, _) => ApplyListWidth();
 
         LaneSource.Source = lanes;
         List.ItemsSource = LaneSource.View;
@@ -411,8 +422,11 @@ public sealed partial class SessionsView : UserControl
             return e.Visibility == Visibility.Visible ? e.DesiredSize.Width : 0;
         }
 
+        HeaderBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Right;
         var fixedWidth = Natural(HeaderLamp) + Natural(PrimaryButton) + 4 * gap;
-        var title = NameBox.Visibility == Visibility.Visible ? Math.Max(NameBox.MinWidth, Natural(NameBox)) : Natural(NameText);
+        NameBox.MinWidth = MinTitleWidth;
+        var renaming = NameBox.Visibility == Visibility.Visible;
+        var title = renaming ? Math.Max(NameBox.MinWidth, Natural(NameBox)) : Natural(NameText);
         TagChip.Visibility = Selected is { IsExternal: false } ? Visibility.Visible : Visibility.Collapsed;
         var tag = Natural(TagChip);
         var status = Natural(StatusLine);
@@ -432,6 +446,12 @@ public sealed partial class SessionsView : UserControl
         hidden = chosen;
         ShowHeaderButtons();
         bar = Natural(HeaderBar);
+        // Every button in More and still too wide: More shows its icon alone.
+        if (fixedWidth + bar + floor > total)
+        {
+            HeaderBar.DefaultLabelPosition = CommandBarDefaultLabelPosition.Collapsed;
+            bar = Natural(HeaderBar);
+        }
         // With every button already in More and still no room for the title, the tag chip goes too
         // (the More menu has the Tag item).
         if (fixedWidth + bar + floor > total && tag > 0)
@@ -445,8 +465,10 @@ public sealed partial class SessionsView : UserControl
         var room = Math.Max(0, total - fixedWidth - bar);
         var titleWidth = Math.Clamp(room - tag - infoGap - Math.Min(status, StatusShare), Math.Min(title, MinTitleWidth), title);
         titleWidth = Math.Min(titleWidth, Math.Max(0, room - tag - infoGap));
+        // The rename box shrinks with its column instead of being clipped by it.
+        if (renaming) NameBox.MinWidth = Math.Min(MinTitleWidth, Math.Max(40, titleWidth));
         var statusWidth = Math.Clamp(room - titleWidth - tag - infoGap, 0, status);
-        if (statusWidth < MinStatusWidth) statusWidth = 0;
+        if (statusWidth < status && statusWidth < MinStatusWidth) statusWidth = 0;
         NameColumn.Width = new GridLength(Math.Ceiling(titleWidth) + (titleWidth >= title ? 1 : 0));
         InfoColumn.Width = new GridLength(tag + infoGap + statusWidth + (statusWidth >= status ? 1 : 0));
     }
@@ -893,12 +915,14 @@ public sealed partial class SessionsView : UserControl
         state.Save();
         ApplyListWidth();
         Sync(sessions);
+        LayoutChanged?.Invoke();
     }
 
     private void ApplyListWidth()
     {
         var rail = state.RailCollapsed;
-        ListColumn.Width = new GridLength(rail ? RailWidth : Math.Clamp(state.ListWidth, MinListWidth, MaxListWidth));
+        var room = ActualWidth > 0 ? ActualWidth - Splitter.Width - MinSessionWidth : double.MaxValue;
+        ListColumn.Width = new GridLength(rail ? RailWidth : Math.Max(MinListWidth, Math.Min(Math.Clamp(state.ListWidth, MinListWidth, MaxListWidth), room)));
         FilterRow.Visibility = Summary.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         NewLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         NewButton.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;

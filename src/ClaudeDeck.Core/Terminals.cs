@@ -76,6 +76,7 @@ public sealed class TerminalManager
         public long Dropped;
         public long BaselineAt;
         public bool Stale => Dropped > BaselineAt;
+        public readonly TerminalModes Modes = new();
         public readonly List<ITerminalViewer> Viewers = [];
         public string Command = "";
         public string? Note;
@@ -93,6 +94,9 @@ public sealed class TerminalManager
 
     /// <summary>A terminal changed, or (with Removed) left the list.</summary>
     public event Action<TerminalSummary, bool>? Changed;
+
+    /// <summary>Told when something happens that is worth a line in the log; set by the window.</summary>
+    public Action<string>? Diagnostic { get; set; }
 
     public TerminalManager(string? file = null)
     {
@@ -158,6 +162,7 @@ public sealed class TerminalManager
             term.Scrollback.Clear();
             term.ScrollbackSize = 0;
             term.Dropped = term.BaselineAt = 0;
+            term.Modes.Clear();
             term.ClaudePid = null;
             try
             {
@@ -235,6 +240,7 @@ public sealed class TerminalManager
         {
             term.Scrollback.Add(chunk);
             term.ScrollbackSize += chunk.Length;
+            term.Modes.Feed(chunk);
             while (term.ScrollbackSize > ScrollbackBytes && term.Scrollback.Count > 1)
             {
                 term.ScrollbackSize -= term.Scrollback[0].Length;
@@ -347,9 +353,15 @@ public sealed class TerminalManager
             var term = Get(id);
             viewer.Size(term.Cols, term.Rows);
             viewer.Reset();
+            // The modes set once, early, may be in the dropped part of the kept output.
+            if (term.Dropped > 0 && term.Modes.Restore() is { Length: > 0 } modes) viewer.Data(modes);
             if (term.Scrollback.Count > 0) viewer.Data(term.Scrollback.SelectMany(chunk => chunk).ToArray());
             viewer.Live();
-            if (term.Pty is not null && term.Stale) Repaint(term);
+            if (term.Pty is not null && term.Stale)
+            {
+                Diagnostic?.Invoke($"Terminal {term.Id}: repainting a screen whose oldest output was dropped (dropped chunks {term.Dropped}, last full draw at {term.BaselineAt}, kept {term.ScrollbackSize} bytes in {term.Scrollback.Count} chunks)");
+                Repaint(term);
+            }
             if (term.Pty is null) viewer.Exit(term.ExitCode);
             term.Viewers.Add(viewer);
             return new Detach(() => { lock (sync) term.Viewers.Remove(viewer); });

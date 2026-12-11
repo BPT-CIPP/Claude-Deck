@@ -16,7 +16,7 @@ internal static class Deck
 
     public static void Start()
     {
-        Terminals = new TerminalManager();
+        Terminals = new TerminalManager { Diagnostic = Log.Write };
         History = new HistoryIndex();
         Live = new Live(Terminals, History);
         // The first look at every transcript can take a while; the window opens meanwhile.

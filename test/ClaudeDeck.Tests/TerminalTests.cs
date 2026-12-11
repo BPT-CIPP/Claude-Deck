@@ -136,6 +136,8 @@ public class TerminalTests
             var later = new Viewer();
             using var attached = terms.Attach(term.Id, later);
             await Box.Until(() => later.Text().Contains("bypass permissions on"), 15000, "the footer drawn again for a viewer that comes later");
+            // The alternate screen was entered once, at the start, which is among the dropped output.
+            Assert.Contains("\u001b[?1049h", later.Text());
         }
         finally
         {

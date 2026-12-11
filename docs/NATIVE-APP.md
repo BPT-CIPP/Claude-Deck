@@ -26,14 +26,17 @@ ClaudeDeck.exe (one process, one window)
   `Web/terminal.js`, and xterm.js vendored in `public/vendor/xterm`). Everything else is native
   WinUI 3. The pane and the window talk in small JSON messages (keys and resizes one way; size,
   reset, data, live, exit and the theme the other).
-- **The window has a minimum size** (720 x 520 px, `MainWindow`). The session header lays itself out
+- **The window has a minimum size** (520 px high; wide enough for the compact navigation pane, the list at its least and a 380 px session pane, at the display's scale, never under 720 px; `MainWindow.UpdateMinWidth`). The list column gives up width before the session pane drops below 380 px, the open navigation pane is offered only where that still fits, and the header's More shows its icon alone when even that is tight. The session header lays itself out
   from its own width (`SessionsView.UpdateHeaderFit`): buttons go to the More menu one at a time, then
   the tag chip, while the title keeps room; the status text and the title trim with an ellipsis. An
   `Auto` column cannot do this, because it measures its content without a limit.
 - **A session shown again** gets the 512 KB of output the console wrote last. The console writes only
   what changed, so once the oldest output is dropped, what was drawn once is missing from the replay;
   the console's size is nudged a row and back (`TerminalManager.Repaint`) and both it and Claude Code
-  draw the whole screen.
+  draw the whole screen. The terminal modes set once at the start (alternate screen, bracketed paste,
+  focus and mouse reports, cursor visibility) are tracked (`TerminalModes`) and sent to the viewer first.
+  Each repaint is logged (`Terminal <id>: repainting ...`), so the next occurrence of blank rules
+  shows whether this path ran.
 - **Sessions started elsewhere** (Claude Code in any other terminal) are listed from their own
   status records, shown as a read-only transcript, and can be ended or continued in the window.
 - **The More menu's Claude Code items** (Model, Effort, Plugins, MCP servers, Config; also in a
