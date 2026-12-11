@@ -6,6 +6,47 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.5.0] - 2026-12-11
+
+### Added
+- **End idle sessions after a while** (Preferences, Sessions list): an idle session that Claude
+  Deck started ends itself after the time you choose (5 minutes to 7 days, 60 by default) and
+  moves to *Ended*, where it can be resumed and later leaves the list with the clear-ended
+  setting. Sessions that are working or need you are left alone, and so is an idle session that
+  still has a background subagent or shell command running. Idle time counts awake time: after
+  the PC sleeps, or when you turn the setting on, it counts from that moment. **Compact the
+  conversation first** types `/compact`, waits for it to finish, then ends the session; the idle
+  time and this option sit together under the toggle. A time of 1 hour or more shows a caution
+  (*Compacting will miss the prompt cache*), because the prompt cache expires after 1 hour of
+  inactivity and compacting after it uses more tokens; the option's description suggests 55
+  minutes or less. The session's header says why it ended.
+- **A trash can on Ended and Idle session rows**, on the row under the pointer, the selected row
+  and the row with keyboard focus (also the Delete key, listed in the shortcuts dialog). On an
+  ended row it removes the session from the list; on an idle row it ends the session and removes
+  it, with a toast to **Resume** it. Either is one click. Conversations stay in History.
+  A long folder and branch line on a row trims before the trash can.
+- **Preferences > Shortcuts** has two buttons. **Add desktop shortcut** puts a Claude Deck shortcut on
+  your desktop (same target, icon and description as the installer's Start menu one; a second press
+  says it is already there, and a shortcut that points at another copy or at a folder that is gone
+  is reported, with **Replace it** offered for the gone one). **Pin to taskbar** asks Windows to pin Claude Deck through its supported
+  taskbar API, and Windows shows its own confirmation. Where Windows does not offer the request, a
+  dialog gives the two manual steps.
+- **Shift+Enter adds a line break** to a session's prompt, with nothing to set up. It sends a line
+  feed, which Claude Code takes as a new line in any terminal (Ctrl+J). It's in the shortcuts
+  list (?) and the README.
+
+### Fixed
+- **Ctrl+V pastes text into a session.** The terminal turned Ctrl+V into a control character Claude
+  Code ignores on Windows, so only Alt+V (Claude Code's image paste) did anything. Ctrl+V now pastes
+  the clipboard's text; an image on the clipboard is attached through Claude Code's own Alt+V.
+  Ctrl+Shift+V keeps working.
+
+### Changed
+- **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
+  on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting, plugin
+  and Preferences row descriptions wrap at 760 px. Tables and editors (Plugin marketplaces, MCP servers,
+  Raw JSON, CLAUDE.md) keep the full width.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added
@@ -945,6 +986,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.5.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.1...v2.3.0

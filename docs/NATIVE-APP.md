@@ -98,9 +98,15 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   Launch                    launch options and Claude Code's command line
   PseudoConsole, Terminals  ConPTY; the sessions in the window
   Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
+  AutoEnd                   Preferences' "End idle sessions": which idle own sessions to compact first or
+                            end, and when; `SessionsView.AutoEnd.cs` types /compact and ends them
+  BackgroundWork            whether an idle session still has a background subagent or shell command
+                            (Auto end leaves such a session alone)
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
   Attachments               files dropped on a terminal: copied per session, safe names, 40 MB limit
+  DeckShortcuts             the desktop shortcut (Preferences > Shortcuts): its .lnk through IShellLink,
+                            same name, target, icon and description as the installer's
   Markdown, TranscriptDoc, TranscriptExport   Claude's Markdown as blocks; a transcript to show and
                             search; a transcript as a .md or .txt file, and its last reply
   Subagents, ContextMeter, TokenBreakdown   a session's subagents from their files; the context window
@@ -116,7 +122,7 @@ src/ClaudeDeck.App/         the window
   Sessions/                 the Sessions view, the session row, the New session dialog
   History/, Changes/, Settings/   those pages
   PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
-                            (notifications, taskbar icon), MascotIcons (the mascot's icons and the
+                            (notifications, taskbar icon), TaskbarPin (the Pin to taskbar button: Windows.UI.Shell.TaskbarManager), MascotIcons (the mascot's icons and the
                             title bar's sweat drops), Themes, Ui, Deck (shared services)
   Controls/                 StatusLamp, PaneSplitter, SubagentsPane (the inspector), TranscriptView (a conversation as it reads: Markdown,
                             find, tool rows; MarkdownRenderer draws the blocks)
@@ -178,10 +184,20 @@ bars with labelled actions, breadcrumbs on drill-downs. These rules hold for any
   working, green idle, a hollow ring ended, red with a cross failed. Status is never told by color
   alone: the lane, the row's text and the lamp's shape say it too.
 - **The terminal pane belongs to Claude Code.** The window keeps a few keys for itself (Ctrl+Tab,
-  Ctrl+Shift+Tab, Ctrl+K, Ctrl+Shift+N, Alt+1 to Alt+4, F2, F6); every other key goes to Claude
-  Code. Alt+1 on Sessions (or F6) is the way out of the terminal by keyboard, and a 2 px accent
+  Ctrl+Shift+Tab, Ctrl+K, Ctrl+Shift+N, Alt+1 to Alt+4, F2, F6). The page (`Web/terminal.js`) also
+  answers three keys the way a terminal does, and every other key goes to Claude Code: Ctrl+V pastes
+  the clipboard's text through the browser's paste (a clipboard with an image and no text sends
+  Alt+V, Claude Code's own image paste on Windows), Ctrl+Shift+V and Ctrl+Shift+C paste and copy,
+  and Shift+Enter sends a line feed, which Claude Code takes as a line break in the prompt box.
+  Alt+1 on Sessions (or F6) is the way out of the terminal by keyboard, and a 2 px accent
   bar above the pane shows when Claude Code has the keyboard. Arrow keys in the session list change
   what is shown and stay in the list; a click, Enter or Ctrl+Tab goes into the session.
+- **Card and form pages stop at a readable width.** Preferences and the card pages of Claude Code
+  settings (Common, All settings, Permissions, Environment, Plugins) are capped at
+  `DeckFormMaxWidth` (1120 px) and stay left-aligned, through `Ui.FormWidth` (a star column with a
+  `MaxWidth`: a stretched element with a `MaxWidth` alone centers itself). Description text in
+  setting cards and plugin rows wraps at `DeckReadingMaxWidth` (760 px). Tables and editors
+  (Plugin marketplaces, MCP servers, Raw JSON, CLAUDE.md) keep the full width.
 - **Nothing slides across the terminal.** Banners push the view down; dialogs, flyouts and
   notices fade in place.
 - **One main action per view**, in the accent color; every action has a visible labelled control,

@@ -68,7 +68,11 @@ public sealed partial class SessionsView : UserControl
         terminal.Notice += (message, action, run) => Notice?.Invoke(message, action, run);
         terminal.DropError += message => ErrorNotice?.Invoke(message);
         // The person typing in the terminal takes over from whatever dialog a menu command opened.
-        terminal.UserInput += id => pickerOpen.Remove(id);
+        terminal.UserInput += id =>
+        {
+            pickerOpen.Remove(id);
+            autoEnd.NoteInput(id, Clock.Now()); // an idle session that is typed into is not idle any more
+        };
         terminal.TerminalFocusChanged += focused =>
         {
             terminalFocused = focused;
@@ -189,6 +193,7 @@ public sealed partial class SessionsView : UserControl
         CountsChanged?.Invoke(needsYou, working);
         if (awaited is { } wanting && rows.ContainsKey(wanting.Id)) Select(wanting.Id, wanting.Focus);
         else ShowSelected();
+        RunAutoEnd();
     }
 
     private static bool Matches(SessionView s, string filter) =>
@@ -224,14 +229,123 @@ public sealed partial class SessionsView : UserControl
 
     private void OnListKey(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter || Selected is not { } s) return;
+        // Delete is the trash can's key: the selected row's, when it has one.
+        if (e.Key == VirtualKey.Delete && Selected is { } doomed && RowTrash.For(doomed) != TrashKind.None)
+        {
+            e.Handled = true;
+            _ = TrashAndRefocus(doomed.Id, refocus: true);
+            return;
+        }
+        // On the trash can itself, Enter presses it.
+        if (e.Key != VirtualKey.Enter || e.OriginalSource is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase || Selected is not { } s) return;
         e.Handled = true;
         if (s.State != "running" && !s.IsExternal) OnPrimary(sender, e);
         else FocusSurface();
     }
 
+    // ---- the row's trash can -------------------------------------------------------------------
+    /// <summary>The row an element of the list belongs to (the row container and everything in it carry the row as their data).</summary>
+    private static SessionRow? RowOf(object? source) => (source as FrameworkElement)?.DataContext as SessionRow;
+
+    // The trash can follows a mouse or pen over the row. A touch has no hover, and a tap on a row selects it first.
+    private void OnListPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch && RowOf(e.OriginalSource) is { } row) row.Hover = true;
+    }
+
+    private void OnListPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource) is { } row) row.Hover = false;
+    }
+
+    private void OnListGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource) is { } row) row.Focused = true;
+    }
+
+    private void OnListLostFocus(object sender, RoutedEventArgs e)
+    {
+        // Focus moving from the row to its trash can (or back) is still focus inside the row: ask once it has settled.
+        if (RowOf(e.OriginalSource) is not { } row) return;
+        DispatcherQueue.TryEnqueue(() =>
+            row.Focused = FocusManager.GetFocusedElement(XamlRoot) is DependencyObject now && ReferenceEquals(RowOf(now), row));
+    }
+
+    /// <summary>A click on the trash can is the whole action: it neither selects the row nor starts anything else.</summary>
+    private void OnTrashTapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
+
+    private async void OnTrashClick(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        await TrashAndRefocus(row.Id, refocus: (sender as Control)?.FocusState == FocusState.Keyboard);
+    }
+
+    /// <summary>The row's trash can, and the keyboard back in the list when it was used from the keyboard (the row it was on is gone).</summary>
+    private async Task TrashAndRefocus(string id, bool refocus)
+    {
+        await TrashRow(id);
+        if (refocus) FocusList();
+    }
+
+    /// <summary>Sessions whose trash can was used and have not left the list yet, so a second press does nothing.</summary>
+    private readonly HashSet<string> trashing = [];
+
+    /// <summary>
+    /// What the row's trash can does, for the session as it is now (not as the row was drawn): an ended
+    /// session is removed from the list; an idle one of Claude Deck's own is ended and removed.
+    /// </summary>
+    private async Task TrashRow(string id)
+    {
+        if (sessions.FirstOrDefault(x => x.Id == id) is not { } s || !trashing.Add(id)) return;
+        try
+        {
+            switch (RowTrash.For(s))
+            {
+                case TrashKind.Remove:
+                    RemoveSession(s);
+                    break;
+                case TrashKind.EndAndRemove:
+                    await EndAndRemove(s);
+                    break;
+            }
+        }
+        finally
+        {
+            trashing.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// An idle session of Claude Deck's own, ended and taken off the list. Ending a session keeps it listed
+    /// under Ended; ending it with <c>remove</c> lets the terminal go once Claude Code has exited, so the
+    /// session's id is gone afterwards. That is why the toast's Resume starts the conversation again from
+    /// its id, in History, instead of resuming the listed session as End's toast does.
+    /// </summary>
+    private async Task EndAndRemove(SessionView s)
+    {
+        var title = rows.GetValueOrDefault(s.Id)?.Title ?? "this session";
+        try
+        {
+            await Deck.Terminals.End(s.Id, remove: true);
+        }
+        catch (UserError) { return; /* it left the list meanwhile */ }
+        if (!RowTrash.HasConversation(s) || s.SessionId is not { } conversation)
+        {
+            Notice?.Invoke($"Ended and removed \"{title}\".", null, null);
+            return;
+        }
+        Notice?.Invoke($"Ended and removed \"{title}\". Its conversation is in History.", "Resume", () => Try(() =>
+            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = conversation, Name = s.Name, Color = s.Color }).Id, focus: true)));
+    }
+
     private void OnRowContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        // A recycled container is about to show another row: whatever the pointer was doing on this one is over.
+        if (args.InRecycleQueue)
+        {
+            if (args.Item is SessionRow old) old.Hover = false;
+            return;
+        }
         if (args.Item is not SessionRow row) return;
         AutomationProperties.SetName(args.ItemContainer, row.Narration);
         // In the lamps-only rail this is all the text a row has.
@@ -310,6 +424,8 @@ public sealed partial class SessionsView : UserControl
     // ---- the selected session ------------------------------------------------------------------
     private void ShowSelected()
     {
+        // The selected row shows its trash can.
+        foreach (var r in rows.Values) r.Selected = r.Id == selectedId;
         var s = Selected;
         var none = s is null;
         Header.Visibility = FactsRow.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
@@ -639,7 +755,13 @@ public sealed partial class SessionsView : UserControl
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (Selected is { IsExternal: false } s && s.State != "running") Try(() => _ = Deck.Terminals.End(s.Id, remove: true));
+        if (Selected is { } s) RemoveSession(s);
+    }
+
+    /// <summary>An ended session of Claude Deck's own, off the list; its conversation stays in History. The header, the row menu and the row's trash can all do this.</summary>
+    private void RemoveSession(SessionView s)
+    {
+        if (s is { IsExternal: false } && s.State != "running") Try(() => _ = Deck.Terminals.End(s.Id, remove: true));
     }
 
     /// <summary>Ctrl+W: end the selected session if it runs, take it off the list if it has ended.</summary>
@@ -793,41 +915,59 @@ public sealed partial class SessionsView : UserControl
     /// with Up; a second press would exit. Never Esc (Esc Esc on an empty prompt opens the rewind menu)
     /// and never Ctrl+S (it restores an old stash).
     /// </summary>
-    private async void SendToClaude(SessionView s, string command)
+    private async void SendToClaude(SessionView s, string command) => await SendToClaudeAsync(s, command);
+
+    /// <summary>
+    /// <see cref="SendToClaude"/>, telling whether the command was typed in. An automatic one (the
+    /// auto end's /compact) is not the person's doing: a refusal goes to the log instead of the error
+    /// bar, and the keyboard focus stays where it is.
+    /// </summary>
+    private async Task<bool> SendToClaudeAsync(SessionView s, string command, bool automatic = false)
     {
         void Refuse(string message)
         {
+            if (automatic)
+            {
+                Log.Write($"Auto end: {command} was not typed into {s.Id}: {message}");
+                return;
+            }
             ErrorBar.Message = message;
             ErrorBar.IsOpen = true;
         }
-        if (command.Any(char.IsControl)) { Refuse("That command has characters that can't be typed into Claude Code."); return; }
+        if (command.Any(char.IsControl)) { Refuse("That command has characters that can't be typed into Claude Code."); return false; }
         var now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? s; // it may have changed since the menu opened
-        if (ClaudeCodeBlock(now) is { } why) { Refuse(why); return; }
+        if (ClaudeCodeBlock(now) is { } why) { Refuse(why); return false; }
         sending.Add(s.Id);
         try
         {
-            ErrorBar.IsOpen = false;
+            if (!automatic) ErrorBar.IsOpen = false;
+            var begun = Clock.Now();
             Deck.Terminals.Write(s.Id, "\u0003");
             await Task.Delay(150);
             // The session may have gone busy, asked for a permission or ended while the delay ran.
             now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? now;
             sending.Remove(s.Id);
-            if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return; }
+            if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return false; }
+            // Keys the person typed during the pause are in the prompt now: the command would land behind them.
+            if (automatic && autoEnd.TypedSince(s.Id, begun)) { Refuse("something was typed into the session"); return false; }
             sending.Add(s.Id);
             Deck.Terminals.Write(s.Id, command + "\r");
+            // A command the person sent is activity too: an idle session they just changed is not idle.
+            if (!automatic) autoEnd.NoteInput(s.Id, Clock.Now());
             if (PickerCommands.Contains(command)) pickerOpen.Add(s.Id);
         }
         catch (UserError error)
         {
             Refuse(error.Message);
-            return;
+            return false;
         }
         finally
         {
             sending.Remove(s.Id);
         }
         // After the menu has closed, which would otherwise hand the keyboard back to its button.
-        if (Selected?.Id == s.Id) FocusSurface();
+        if (!automatic && Selected?.Id == s.Id) FocusSurface();
+        return true;
     }
 
     private void OnTagMenuOpening(object? sender, object e)

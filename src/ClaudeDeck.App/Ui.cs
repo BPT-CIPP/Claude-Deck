@@ -10,6 +10,20 @@ internal static class Ui
 {
     public static Style Style(string key) => (Style)Application.Current.Resources[key];
 
+    /// <summary>A size from DesignTokens.xaml.</summary>
+    public static double Size(string key) => (double)Application.Current.Resources[key];
+
+    /// <summary>
+    /// <paramref name="content"/> as wide as its space up to the form width, left-aligned beyond it.
+    /// A stretched element with a MaxWidth centers itself; a star column with a MaxWidth does not.
+    /// </summary>
+    public static Grid FormWidth(FrameworkElement content)
+    {
+        var grid = new Grid { ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MaxWidth = Size("DeckFormMaxWidth") } } };
+        grid.Children.Add(content);
+        return grid;
+    }
+
     public static TextBlock Text(string text, string style = "DeckBodyStyle", bool wrap = true) =>
         new() { Text = text, Style = Style(style), TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap };
 
@@ -176,7 +190,13 @@ internal static class Ui
     {
         AutomationProperties.SetName(control, label);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2, Children = { Text(label) } };
-        if (!string.IsNullOrEmpty(description)) text.Children.Add(Text(description, "DeckCaptionStyle"));
+        if (!string.IsNullOrEmpty(description))
+        {
+            var caption = Text(description, "DeckCaptionStyle");
+            caption.MaxWidth = Size("DeckReadingMaxWidth");
+            caption.HorizontalAlignment = HorizontalAlignment.Left;
+            text.Children.Add(caption);
+        }
         var grid = new Grid { ColumnSpacing = 16, ColumnDefinitions = { new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } } };
         grid.Children.Add(text);
         control.VerticalAlignment = VerticalAlignment.Center;

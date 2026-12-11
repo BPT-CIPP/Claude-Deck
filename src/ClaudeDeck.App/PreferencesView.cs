@@ -27,6 +27,8 @@ internal sealed class PreferencesView : UserControl
 
     /// <summary>Preferences' own buttons that the window carries out.</summary>
     public event Action? TestNotification;
+    public event Action? AddDesktopShortcut;
+    public event Action? PinToTaskbar;
     public event Action? TakeTour;
     /// <summary>"Allow API billing" was turned on or off.</summary>
     public event Action? BillingChanged;
@@ -41,7 +43,7 @@ internal sealed class PreferencesView : UserControl
 
     public PreferencesView()
     {
-        Content = new ScrollViewer { Content = page };
+        Content = new ScrollViewer { Content = Ui.FormWidth(page) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search preferences");
         ToolTipService.SetToolTip(search, "Search preferences (Ctrl+F or /)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
@@ -177,13 +179,21 @@ internal sealed class PreferencesView : UserControl
             if (!double.IsNaN(e.NewValue)) Save("clearEndedDays", (int)Math.Round(e.NewValue), () => Deck.Live.ClearEnded());
         };
         page.Children.Add(Ui.Section("Sessions list",
+        [
             Ui.Row("Show sessions started outside Claude Deck", "Claude Code running in other terminals, listed with its status.", Toggle(prefs, "showExternal", () => Deck.Live.Poke(0))),
+            .. AutoEndRows(prefs),
             Ui.Row("Clear ended sessions after a while", "Takes them off the Sessions list. Their conversations stay in History.", Toggle(prefs, "clearEnded", () =>
             {
                 days.IsEnabled = Prefs.Load().Flag("clearEnded");
                 Deck.Live.ClearEnded();
             })),
-            Ui.Row("Days an ended session stays listed", "From 1 to 365.", days)));
+            Ui.Row("Days an ended session stays listed", "From 1 to 365.", days),
+        ]));
+
+        // ---- Shortcuts ----
+        page.Children.Add(Ui.Section("Shortcuts",
+            ActionRow("Desktop","Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", "Add desktop shortcut", () => AddDesktopShortcut?.Invoke()),
+            ActionRow("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", "Pin to taskbar", () => PinToTaskbar?.Invoke())));
 
         // ---- Billing ----
         var billing = new ToggleSwitch { IsOn = prefs.AllowApiBilling };
@@ -236,8 +246,107 @@ internal sealed class PreferencesView : UserControl
         about.Add(Ui.Row("Guided tour", "A short walk through the window.", Ui.Button("Take the tour", () => TakeTour?.Invoke())));
         page.Children.Add(Ui.Section("About", [.. about]));
         page.Children.Add(noMatch);
+        // For tools/smoke-app.ps1's pictures: CLAUDE_DECK_CAPTURE_PREFS_FIND searches for that text (with a picture asked for),
+        // which brings rows below the fold into the picture.
+        if (search.Text.Length == 0 && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_PREFS_FIND") is { Length: > 0 } find)
+            search.Text = find;
         ApplySearch();
         filling = false;
+    }
+
+    // ---- Auto end ----
+
+    /// <summary>
+    /// The row of "End idle sessions after a while": the toggle, with the idle time (saved in minutes,
+    /// shown as a number and a unit) and the "Compact the conversation first" option in beneath it and,
+    /// when the time is longer than the prompt cache lasts, a caution.
+    /// </summary>
+    private FrameworkElement[] AutoEndRows(Prefs prefs)
+    {
+        var (shown, savedUnit) = AutoEnd.Split(prefs.Number("autoEndMinutes"));
+        var idleTime = new NumberBox { SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline, Width = 140 };
+        var idleUnit = new ComboBox { Width = 120, Items = { "minutes", "hours" } };
+        string Unit() => idleUnit.SelectedIndex == 1 ? "hours" : "minutes";
+        void Bounds(string unit)
+        {
+            var (least, most) = Prefs.Ranges["autoEndMinutes"];
+            var per = unit == "hours" ? 60 : 1;
+            idleTime.Minimum = Math.Ceiling(least / (double)per);
+            idleTime.Maximum = most / per;
+        }
+        Bounds(savedUnit);
+        idleTime.Value = shown;
+        idleUnit.SelectedIndex = savedUnit == "hours" ? 1 : 0;
+
+        var cacheCaution = new InfoBar
+        {
+            Severity = InfoBarSeverity.Warning, IsClosable = false, Title = "Compacting will miss the prompt cache",
+            Message = $"Claude's prompt cache expires after {AutoEnd.Describe(AutoEnd.CacheMinutes)} of inactivity, so compacting at this timeout uses more tokens. Set the idle time to {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less to compact while the conversation is still cached.",
+            Visibility = Visibility.Collapsed, // closed, it takes no room in the group
+        };
+        void ShowCaution()
+        {
+            var saved = Prefs.Load();
+            cacheCaution.IsOpen = saved.Flag("autoEnd") && saved.Flag("autoEndCompact") && AutoEnd.MissesCache(saved.Number("autoEndMinutes"));
+            cacheCaution.Visibility = cacheCaution.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        }
+        var compact = Toggle(prefs, "autoEndCompact", ShowCaution);
+        void Enable()
+        {
+            idleTime.IsEnabled = idleUnit.IsEnabled = compact.IsEnabled = Prefs.Load().Flag("autoEnd");
+            ShowCaution();
+        }
+        var converting = false;
+        idleTime.ValueChanged += (_, e) =>
+        {
+            if (!converting && !double.IsNaN(e.NewValue)) Save("autoEndMinutes", AutoEnd.ToMinutes(e.NewValue, Unit()), ShowCaution);
+        };
+        idleUnit.SelectionChanged += (_, _) =>
+        {
+            if (filling) return;
+            // The same time in the other unit, rounded up to a whole hour, so switching never shortens it.
+            var minutes = Prefs.Load().Number("autoEndMinutes");
+            var unit = Unit();
+            converting = true;
+            Bounds(unit);
+            idleTime.Value = AutoEnd.ShownIn(minutes, unit);
+            converting = false;
+            Save("autoEndMinutes", AutoEnd.ToMinutes(idleTime.Value, unit), ShowCaution);
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(idleTime, "Idle time before a session ends");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(idleUnit, "Idle time unit");
+        var on = Toggle(prefs, "autoEnd", Enable);
+        Enable();
+
+        // One row of the card: the toggle, and both settings that depend on it sit in together beside a guide line,
+        // so a search for either one shows the toggle above it.
+        var dependent = new Border
+        {
+            Margin = new Thickness(24, 0, 0, 0), Padding = new Thickness(12, 0, 0, 0),
+            BorderThickness = new Thickness(2, 0, 0, 0), BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+            Child = new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    Ui.Row("Idle time before a session ends", "From 5 minutes to 7 days, counted from the session's last activity.", Ui.Across(idleTime, idleUnit)),
+                    Ui.Row("Compact the conversation first", $"Runs /compact before ending so resuming starts from a summary. Works best at {AutoEnd.Describe(AutoEnd.CacheSafeMinutes)} or less while the {AutoEnd.Describe(AutoEnd.CacheMinutes)} prompt cache is warm.", compact),
+                    cacheCaution,
+                },
+            },
+        };
+        return
+        [
+            new StackPanel
+            {
+                Spacing = 12,
+                Children =
+                {
+                    Ui.Row("End idle sessions after a while", "Auto end closes a session that has sat idle for the time below, to free up this PC. Only idle sessions running in Claude Deck are ended: one that is working or needs you is left alone. An ended session stays under Ended with its conversation, and can be resumed.", on),
+                    dependent,
+                },
+            },
+        ];
     }
 
     // ---- Tags ----
@@ -335,6 +444,18 @@ internal sealed class PreferencesView : UserControl
         var target = focusTag is not null && editButtons.TryGetValue(focusTag, out var edit) ? edit : newTagButton;
         // The rebuilt controls are in the tree only after this pass.
         DispatcherQueue.TryEnqueue(() => target?.Focus(FocusState.Keyboard));
+    }
+
+    /// <summary>
+    /// A row with one button. The button's accessible name is its visible text (not the row's label, which Ui.Row
+    /// would give it), so a voice command that says what the button says finds it.
+    /// </summary>
+    private static Grid ActionRow(string label, string description, string buttonText, Action click)
+    {
+        var button = Ui.Button(buttonText, click);
+        var row = Ui.Row(label, description, button);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, buttonText);
+        return row;
     }
 
     private ToggleSwitch Toggle(Prefs prefs, string key, Action? then = null)

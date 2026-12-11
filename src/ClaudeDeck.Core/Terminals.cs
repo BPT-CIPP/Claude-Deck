@@ -280,14 +280,16 @@ public sealed class TerminalManager
     /// Ctrl+C twice, as in the terminal, so Claude ends cleanly and its transcript is complete; then
     /// the whole process tree by force if it is still there after a few seconds. Completes once the
     /// program is gone. The terminal stays listed as ended, ready to resume (the conversation is in
-    /// History too, once it had a prompt); remove takes it off the list.
+    /// History too, once it had a prompt); remove takes it off the list. A note says why it ended
+    /// (the session's header shows it; resuming the session clears it).
     /// </summary>
-    public Task End(string id, bool remove = false)
+    public Task End(string id, bool remove = false, string? note = null)
     {
         lock (sync)
         {
             var term = Get(id);
             term.Removing = remove;
+            if (note is not null && term.Pty is not null) term.Note = note;
             if (term.Pty is not null) return Stop(term);
             if (remove) Remove(term);
             return Task.CompletedTask;

@@ -58,10 +58,14 @@ your PC can tell you which folders those are.
    Claude Code's sign-in so you can finish it in your browser. Then it builds Claude Deck into
    `app\` beside the source, creates **Claude Deck** shortcuts on the desktop and in the Start
    menu, and starts it, with a short guided tour the first time.
-3. **Pin it.** Right-click its taskbar button and choose **Pin to taskbar**.
+3. **Pin it.** Preferences > Shortcuts has a **Pin to taskbar** button, which asks Windows to pin
+   it (Windows shows its own confirmation). Right-clicking its taskbar button and choosing
+   **Pin to taskbar** does the same.
 
 The shortcuts point at the folder you installed from. If you move the folder, run the installer
-again from the new location.
+again from the new location. Preferences > Shortcuts > **Add desktop shortcut** reads the
+desktop shortcut it finds: it says so when it already points at this copy, and when it points at a
+folder that is gone it offers to replace it.
 
 ```powershell
 .\Start-ClaudeDeckApp.ps1                   # starts it; builds first if its source changed (close Claude Deck first for that)
@@ -148,7 +152,7 @@ Shift+Tab, Esc Esc and the rest work as in its terminal. Take the guided tour ag
 
 | Area | What you get |
 | --- | --- |
-| **Sessions** | The session list by lane (*Needs you*, *Working*, *Idle*, *Ended*), each with its status lamp, and the selected session's terminal beside it. Right-click a session for its actions: resume or end, remove, changes, open folder, rename, tag, copy. Sessions started in other terminals are listed too: read their conversation in the formatted reader, end them, or continue them in the window. Drop files or images onto a session's terminal and their paths are typed into the prompt for you to review. Ended sessions leave the list after a number of days you choose (**Preferences → Sessions list**); their conversations stay in History. |
+| **Sessions** | The session list by lane (*Needs you*, *Working*, *Idle*, *Ended*), each with its status lamp, and the selected session's terminal beside it. A trash can on Ended and Idle rows takes a session off the list in one click (an idle one is ended first); **Delete** does the same for the selected row. Right-click a session for its actions: resume or end, remove, changes, open folder, rename, tag, copy. Sessions started in other terminals are listed too: read their conversation in the formatted reader, end them, or continue them in the window. Drop files or images onto a session's terminal and their paths are typed into the prompt for you to review. Idle sessions can end themselves after a time you choose, optionally compacting first (**Preferences → Sessions list**), and move to *Ended* with their conversation intact; one with a background subagent or command still running is left alone. Ended sessions leave the list after a number of days you choose (same place); their conversations stay in History. |
 | **Session menu** | **More** in the session's header holds everything that isn't a button there (and, as the window narrows, the buttons it no longer has room for, Open folder first): rename, tag, copy, **Copy last reply**, **Export...**, **Redraw screen**, hide details, and Claude Code's own controls for the session: **Model** and **Effort** (pick one and it's set), **Rewind...**, **Plugins...**, **MCP servers...** and **Config...** (they open Claude Code's own screens). Those type the command into the session's Claude Code, so they work while it's idle; a draft you'd started comes back with **Up**. |
 | **Session facts** | Under the header: folder, branch, model and tokens (click **Tokens** for the breakdown), a context meter with **Compact** from 70%, and an "N subagents" pill that opens a read-only inspector of the session's subagents. |
 | **Tags** | Name and color your sessions and conversations. The seven built-in tags can be renamed, recolored (with a color picker), reset or deleted, and you can add your own: in **Preferences → Tags**, or with **New tag...** at the end of any tag menu. Deleting a tag leaves what had it untagged. |
@@ -158,7 +162,7 @@ Shift+Tab, Esc Esc and the rest work as in its terminal. Take the guided tour ag
 | **Plan usage** | Your 5-hour limit at a glance, and the weekly limits a click away: the same numbers as `/usage` in Claude Code, with the conversations that used the most tokens this week. |
 | **Notifications** | A Windows notification (and optional sound) when a session needs you or finishes. The mascot on the taskbar button and in the title bar sweats while a session works and gets an amber dot when one needs you. |
 | **Search** | **Ctrl+K**: jump to a session, open a conversation or run a command. Claude Code settings and Preferences each have their own search box (**/** or **Ctrl+F** goes to it): Settings suggests matching settings and pages and opens them, and Preferences shows only the matching rows. |
-| **Preferences** | Six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude), text, heading and code fonts, whether the mascot animates, your default folder, notifications, and start with Windows. |
+| **Preferences** | Six themes (Match Windows, Light, Dark, High contrast, Warm paper, Claude), text, heading and code fonts, whether the mascot animates, your default folder, notifications, ending idle sessions automatically, desktop and taskbar shortcuts (buttons that add them), and start with Windows. |
 
 ## Keyboard shortcuts
 
@@ -173,6 +177,9 @@ Press **?** outside the terminal for the full list.
 | **Alt+1** … **Alt+4** | Sessions, History, Claude Code settings, Preferences |
 | **Alt+1** or **F6** on Sessions | Leave the terminal for the session list, and go back |
 | **F2** | Rename |
+| **Shift+Enter** | In a session's prompt: a line break, without sending |
+| **Ctrl+V** / **Ctrl+Shift+V** | In a session's terminal: paste text (an image on the clipboard is attached) |
+| **Ctrl+Shift+C** | In a session's terminal: copy the selection |
 
 Every other key in a session's terminal is Claude Code's own.
 

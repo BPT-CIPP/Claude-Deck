@@ -118,6 +118,7 @@ internal sealed class ShortcutsDialog : ContentDialog
             ("Ctrl+N", "New session"),
             ("Ctrl+B", "Show the session list as lamps only, or in full"),
             ("Ctrl+W", "End the selected session, or remove it once ended"),
+            ("Delete", "Remove an ended session, or end and remove an idle one, in the session list"),
             ("/", "Filter sessions, or search History, settings and preferences"),
             ("Ctrl+F", "Go to the search box of the current view"),
             ("Up, Down", "Move through a list"),
@@ -127,7 +128,9 @@ internal sealed class ShortcutsDialog : ContentDialog
         ]),
         ("Inside the terminal",
         [
-            ("Ctrl+Shift+C, Ctrl+Shift+V", "Copy the selection, paste"),
+            ("Shift+Enter", "Add a line break to the prompt without sending it"),
+            ("Ctrl+V, Ctrl+Shift+V", "Paste text (an image on the clipboard is attached by Claude Code)"),
+            ("Ctrl+Shift+C", "Copy the selection"),
             ("Every other key", "Goes to Claude Code, as in any terminal: Esc, Tab, Ctrl+C, arrows"),
         ]),
     ];

@@ -464,6 +464,40 @@ src/pty-host.ps1), checked against 2.1.303:
   path out. The one-time modes (`CSI ? 1049 h` alternate screen, `?2004`, `?1004`, mouse, `?25`) are
   tracked as output passes and sent to the viewer after its reset, because they sit in the dropped
   front too (`TerminalModes`).
+- ✅ **Line break, paste and image paste from the keyboard** (2.1.341, 2026-12-11, the real `claude.exe`
+  in the window's pseudo-console, keys sent as the page's own browser key events by
+  `tools/smoke-app.ps1 -Keys`, no prompt submitted, pictures of the prompt box):
+  - **Shift+Enter** reaches the console as a plain Enter (`0d`) from xterm.js, so it submitted. A line
+    feed (`0a`, what Ctrl+J makes) typed between "topline" and "bottomline" leaves a prompt box of two
+    lines, `topline` above `bottomline`, nothing sent. `ESC CR` (Alt+Enter) did the same. Claude Deck
+    sends the line feed for Shift+Enter. Claude Code's docs name Ctrl+J (`chat:newline`, "works in any
+    terminal without configuration") and `\` then Enter as the two ways that need no setup, and list
+    Shift+Enter as native only in terminals that report it (iTerm2, WezTerm, Ghostty, Kitty, Warp,
+    Windows Terminal 1.25 or later; others run `/terminal-setup`, which writes a binding into that
+    terminal's own configuration). In this window Shift+Enter arrived as `0d`, so no extended-key
+    reporting is in use, and the line feed is the way in. That result is for the prompt box.
+  - **Shift+Enter in other states** (2.1.341, 2026-12-11, a fresh `CLAUDE_CONFIG_DIR`, so Claude
+    Code's first-run screens were on show; same harness, nothing submitted, nothing signed in):
+    - ✅ In a select menu (the first-run "Choose the text style" list, one item moved down with
+      `ESC [ B`): Enter (`0d`) confirmed the item and the next screen ("Select login method") came up;
+      Shift+Enter (the line feed) left the menu where it was, with that item still highlighted. Since
+      the page sends the line feed, Shift+Enter in a menu confirms nothing (it confirmed, as Enter,
+      before); Enter still does.
+    - ⚠️ A permission prompt (a select menu of the same kind, so probably the same) and Ctrl+R history
+      search were not probed: a permission prompt needs the model to ask for a tool, and in
+      history search a key that accepts a match can send it as a prompt, which a probe here must not do.
+  - **Ctrl+V** reached the console as the single byte `16` (xterm.js turns Ctrl+V into it and cancels
+    the browser's paste), and a text paste never came: only Ctrl+Shift+V (the page's own handler)
+    pasted, and Alt+V arrived as `ESC v`. Claude Code's keybinding table: `chat:imagePaste` is Ctrl+V
+    on other systems and **Alt+V on Windows**, which is why only Alt+V did anything. With the page
+    letting the browser handle Ctrl+V, the paste event reaches xterm.js, which sends a bracketed paste
+    (`ESC [ 200 ~ text ESC [ 201 ~`, seen byte for byte at a stand-in, `test/fixtures/keys-claude.js`)
+    and the real prompt box holds the text.
+  - **An image on the clipboard**: `ESC v` attaches it (`[Image #1]` in the prompt box); the byte `16`
+    attaches nothing. Claude Code reads the clipboard itself through PowerShell a moment after the
+    key ("Pasting..." shows meanwhile; it can take several seconds), so the clipboard must still hold
+    the image then: with the clipboard put back to text after 3 s the image was not attached in
+    several runs, with 8 s it was in three of three. A paste with a file and no text now sends `ESC v`.
 - ⚠️ A probe started from inside another Claude Code session inherits its `CLAUDE_*` variables and
   `AI_AGENT`, and Claude Code then draws no colors at all in the pseudo-console. Claude Deck itself
   removes only `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`; a Deck started from a Claude Code session
@@ -810,6 +844,69 @@ image path into an attachment was not probed.
 Claude Deck types these only from the session's Claude Code menu items (More menu and row menu), for
 its own running sessions that are idle: one Ctrl+C, then about 150 ms later the command and Enter
 (`SessionsView.SendToClaude`). It never sends Esc or Ctrl+S that way.
+
+## `/compact` typed into a session, and what Auto end relies on (2.1.341)
+
+Auto end (Preferences, "End idle sessions after a while", with the sub-option "Compact the conversation
+first") types `/compact` into an idle session of its own, waits for it to finish and then ends the
+session (`AutoEnd`, `SessionsView.AutoEnd.cs`).
+
+✅ **Probed 2026-12-11 with the real `claude.exe` 2.1.341** in a pseudo-console (through
+`TerminalManager`) against `test/fixtures/mock-anthropic-api.js`, after one prompt had been answered:
+
+- Typing `/compact` and Enter into the idle session makes `~/.claude/sessions/<pid>.json` go `busy` and
+  then `idle` within about 0.2 s (the mock answers at once), with `statusUpdatedAt` moving on both
+  changes. The screen shows "Compacting conversation. (0s)" while it runs.
+- The transcript gets one `{"type":"system","subtype":"compact_boundary","compactMetadata":{"trigger":
+  "manual","preTokens":…,"postTokens":…}}` line. `History.FoldRecord` already reads `postTokens` as the
+  conversation's size afterwards.
+- A lone Ctrl+C before the command (what `SendToClaude` sends first) leaves the status alone. It leaves
+  the hint "ctrl+c again to exit" on the screen until the next key, which does no harm.
+
+⚠️ **Inferred, not measured**: how long a compaction takes against the real API. The mock answers
+instantly, so a real one (a summary written by a model, minutes at the most for a long conversation) was
+not timed. Claude Deck therefore does not look for the `busy` phase, which the 1.5 s status read could
+miss; **a compaction counts as finished when the session is `idle` with a `statusUpdatedAt` later than the
+moment `/compact` was typed and its context size is smaller than it was** (`compact_boundary`'s `postTokens`
+is what History reads as the size; the list reads it a moment after the status, so Auto end allows 15 s for
+it to show). ⚠️ A `/compact` that fails (an API error, no network) is inferred to go `busy` and `idle` as well
+and to leave the size as it was, which is why the status change alone is not taken as success; Auto end then
+ends the session and says in its note that compacting did not shrink the conversation. It gives up waiting
+after 5 minutes of `busy`, after a question from Claude, when the person types, or when the idle time is raised.
+
+⚠️ Claude Code's own **idle compaction** is a setting, `idleCompaction` (Boolean, default `true`; any
+settings file; needs Claude Code 2.1.290; the `/config` row needs 2.1.302). Read in
+code.claude.com/docs/en/settings-reference#idlecompaction on 2026-12-11; not probed live. It compacts a
+conversation you have stepped away from, and prints a line starting "Compacted while idle, before the
+prompt cache expired" in the terminal. It runs only when the conversation is on the one-hour prompt cache
+TTL, its context has reached 200,000 tokens (changeable) and about an hour has passed since the last
+request. The schema snapshot in `public/vendor/` (as of 2026-12-11) does not list `idleCompaction` yet;
+`autoCompactEnabled` is the key it depends on. It cannot end the session or follow a time the operator
+chose, so Auto end does not use it; the two can both act on one session, and Auto end treats a session
+that went busy under it as active again.
+
+✅ **Background work outlives the turn** (a real transcript written by Claude Code 2.1.332, checked
+2026-12-11): a `Bash` call whose `input` has `run_in_background: true` gets the `tool_result` "Command running
+in background with ID: <id>. Output is being written to: …" (and `toolUseResult.backgroundTaskId`) and the turn
+goes on, so the session reads `idle` while the command still runs. Its end arrives as a
+`<task-notification>` with `<task-id>`, `<tool-use-id>` (the call's id), `<output-file>`, `<status>` and
+`<summary>`, written to the transcript as a `queue-operation` record's `content` and as an `attachment`
+record's `attachment.prompt` (`type: queued_command`, `commandMode: task-notification`); `BackgroundWork` also
+reads a user message's text, the form the subagent notices take (above). `killed` (the task was stopped) was
+seen for a command, `completed` for subagents. `BackgroundWork` reads a command as running from its call until
+a notice with `completed`, `failed`, `killed` or `stopped` names it. ⚠️ Inferred: a background command dies
+with its Claude Code process, so one called before the process started (the status file's `startedAt`) is not
+counted when the session was resumed. A running background subagent is read with `SubagentReader` (the same
+rules as the inspector). Ending a session sends Ctrl+C twice and kills the process tree, which would kill that
+work, so Auto end treats such a session as active (a dev server started in the background keeps its session
+from ever ending).
+
+⚠️ The prompt cache lasts one hour only for the main conversation on a Claude plan within its included
+usage; with an API key, a cloud provider or usage credits past the plan's limit it lasts five minutes
+(code.claude.com/docs/en/prompt-caching, "Which TTL each request gets", read 2026-12-11). Sessions in
+Claude Deck run on the plan (`Billing.RequirePlan`), which is why the Preferences note says one hour.
+`/compact` sent while the cache is warm reads the conversation from the cache; after the lifetime has
+passed the summary request reads it as uncached input.
 
 ## Prompt history
 

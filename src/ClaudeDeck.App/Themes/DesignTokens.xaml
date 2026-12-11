@@ -15,6 +15,9 @@
     <x:Double x:Key="DeckSessionRowHeight">56</x:Double>
     <x:Double x:Key="DeckTableRowHeight">36</x:Double>
     <x:Double x:Key="DeckLampDiameter">10</x:Double>
+    <!-- Card and form pages stop growing here and stay left-aligned; description text reads in a narrower measure. -->
+    <x:Double x:Key="DeckFormMaxWidth">1120</x:Double>
+    <x:Double x:Key="DeckReadingMaxWidth">760</x:Double>
 
     <Thickness x:Key="DeckPagePadding">24,16,24,24</Thickness>
     <Thickness x:Key="DeckCardPadding">16,12,16,12</Thickness>
