@@ -154,6 +154,8 @@ Fee, which the WiX docs say applies to organizations with more than $10,000 in a
 (sponsorship of the wixtoolset GitHub organization); WiX 7 also enforces an EULA acceptance.
 WiX 5 is out of community support, so raise the version only after the fee question is settled.
 
+Windows Installer reports Windows 10 and 11 as Windows 8.1 to a package that does not declare them (`VersionNT` 603, `WindowsBuild` 9600), so the installer's Windows check reads `CurrentBuildNumber` from the registry instead (comment in `installer\Package.wxs`).
+
 `UpgradeCode` in `installer\Package.wxs` identifies Claude Deck to Windows Installer; it never
 changes. The publisher name is the `Manufacturer` variable at the top of that file.
 

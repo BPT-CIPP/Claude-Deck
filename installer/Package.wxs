@@ -38,8 +38,29 @@
     <Property Id="ARPURLINFOABOUT" Value="$(RepoUrl)" />
     <Property Id="ARPHELPLINK" Value="$(RepoUrl)/issues" />
 
-    <!-- Windows 10 version 2004 (build 19041) or later, 64-bit: what the program is built for. -->
-    <Launch Condition="Installed OR (VersionNT64 AND WindowsBuild &gt;= 19041)" Message="Claude Deck needs 64-bit Windows 10 version 2004 or later, or Windows 11." />
+    <!--
+      Windows 10 version 2004 (build 19041) or later, 64-bit: what the program is built for.
+
+      Windows Installer does not report the real OS version to a package that does not declare
+      support for it in its manifest: on Windows 10 and 11 it answers as Windows 8.1 (VersionNT and
+      VersionNT64 = 603, WindowsBuild = 9600; seen on build 26200). Its documented table
+      (learn.microsoft.com/windows/win32/msi/operating-system-property-values) stops at 8.1. So the
+      build comes from the registry instead: CurrentBuildNumber, a REG_SZ, in the 64-bit view.
+      A raw search returns a REG_SZ as plain text (a leading # is doubled) and a DWORD as "#" plus
+      digits (learn.microsoft.com/windows/win32/msi/reglocator-table). A condition compares an
+      integer with a property value that converts to an integer numerically; if the value cannot be
+      converted the comparison is false (learn.microsoft.com/windows/win32/msi/conditional-statement-syntax).
+      The first test handles the REG_SZ form. The "#" test covers a DWORD form as a string comparison
+      ("#19041" up to but excluding "#3"; every 64-bit build below 19041 (Vista 6xxx, Windows 7 7601,
+      Windows 8.1 9600, Server 2003 x64 3790) sorts outside that range). VersionNT64 still says the
+      Windows is 64-bit. "Installed" keeps repair and uninstall from ever being blocked.
+    -->
+    <Property Id="CURRENTBUILDNUMBER">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch
+      Condition="Installed OR (VersionNT64 AND (CURRENTBUILDNUMBER &gt;= 19041 OR (CURRENTBUILDNUMBER &lt;&lt; &quot;#&quot; AND CURRENTBUILDNUMBER &gt;= &quot;#19041&quot; AND CURRENTBUILDNUMBER &lt; &quot;#3&quot;)))"
+      Message="Claude Deck needs 64-bit Windows 10 version 2004 or later, or Windows 11." />
 
     <!--
       The Evergreen WebView2 Runtime draws the terminal pane. Microsoft's documented check: the pv
