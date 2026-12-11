@@ -106,7 +106,7 @@ Paths below are shortened: `App/` is `src/ClaudeDeck.App/`, `Core/` is `src/Clau
 | ↑ / ↓ recall and take back queued messages | As in Claude Code | N/A in a TUI | Low |
 | Long pastes collapse to `[Pasted text #1 +N lines]` | Over 800 characters or two line breaks | N/A in a TUI: Claude Code does it | Low |
 | Large paste "on its way" note | From 6 KB in the Inlaid CLI | Missing: `TerminalPane.Paste` sends it with no note | Low |
-| Paste images (Ctrl+V, Alt+V) | Into the reply box | Present: `App/Web/terminal.js` forwards Ctrl+V to Claude Code when the clipboard holds a file | |
+| Paste images (Ctrl+V, Alt+V) | Into the reply box | Present: `App/Web/terminal.js` sends Alt+V (Claude Code's image paste on Windows) when a paste holds a file and no text | |
 | Drop image files on the reply box | Scaled to the API's limits | Missing: no drop handling in `terminal.js` or `TerminalPane.cs` | High |
 | Drop any file: its path goes in at the cursor | Copy kept in `attachments\` | Missing | High |
 | **Image** button | Pick an image | Missing | Low |

@@ -128,6 +128,22 @@ public sealed partial class MainWindow : Window
         {
             if (!attention.SendTest()) Toast("Windows did not take the notification. Check that notifications are on for Claude Deck in Windows Settings.");
         };
+        preferences.AddDesktopShortcut += () => AddDesktopShortcut();
+        preferences.PinToTaskbar += async () =>
+        {
+            // An exception out of an async handler is unhandled and ends the program (and every session in it).
+            try
+            {
+                var message = await TaskbarPin.Request();
+                if (message is not null) Toast(message);
+                else await ShowPinSteps();
+            }
+            catch (Exception ex)
+            {
+                Log.Write($"Pin to taskbar: {ex.GetType().Name}: {ex.Message}");
+                Toast($"Claude Deck could not ask Windows to pin it: {ex.Message}", null, null, null, InfoBarSeverity.Error);
+            }
+        };
         Themes.Changed += () =>
         {
             ApplyTheme();
@@ -418,6 +434,51 @@ public sealed partial class MainWindow : Window
     }
 
     private Task OpenPalette() => OpenDialog(new Palette(query => PaletteEntries(query).ToList()));
+
+    /// <summary>
+    /// The Add desktop shortcut button. A shortcut of that name that points elsewhere is said so and left alone;
+    /// when what it points at is gone, the notice offers to replace it.
+    /// </summary>
+    private void AddDesktopShortcut(bool replace = false)
+    {
+        try
+        {
+            var spec = DeckShortcuts.For(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.ProcessPath ?? "");
+            var outcome = DeckShortcuts.Create(spec, replace);
+            switch (outcome.Result)
+            {
+                case ShortcutResult.Created:
+                    Toast($"Added a Claude Deck shortcut to your desktop ({spec.Path}).");
+                    break;
+                case ShortcutResult.AlreadyThere:
+                    Toast("A Claude Deck shortcut is already on your desktop.");
+                    break;
+                case ShortcutResult.PointsElsewhere when outcome.OtherTarget is null:
+                    Toast("A file named Claude Deck on your desktop is not a shortcut Windows can read. Rename or delete it, then add the shortcut again.");
+                    break;
+                case ShortcutResult.PointsElsewhere when outcome.OtherTargetMissing:
+                    Toast($"The Claude Deck shortcut on your desktop points to {outcome.OtherTarget}, which is no longer there.", "Replace it", () => AddDesktopShortcut(replace: true));
+                    break;
+                case ShortcutResult.PointsElsewhere:
+                    Toast($"The Claude Deck shortcut on your desktop points to another copy ({outcome.OtherTarget}). Delete it to add one for this copy.");
+                    break;
+            }
+        }
+        catch (UserError error) { Toast(error.Message, null, null, null, InfoBarSeverity.Error); }
+        catch (Exception ex)
+        {
+            Log.Write($"Add desktop shortcut: {ex.GetType().Name}: {ex.Message}");
+            Toast($"Claude Deck could not add the shortcut: {ex.Message}", null, null, null, InfoBarSeverity.Error);
+        }
+    }
+
+    /// <summary>The two steps Windows itself offers for pinning, for a PC where the pin request is unavailable.</summary>
+    private Task ShowPinSteps() => OpenDialog(new ContentDialog
+    {
+        Title = "Pin Claude Deck from its taskbar button",
+        Content = Ui.Text("Windows did not offer to pin it from here.\n\n1. Right-click Claude Deck's button on the taskbar.\n2. Choose Pin to taskbar.", "DeckBodyStyle"),
+        CloseButtonText = "Close",
+    });
 
     /// <summary>Shows a dialog, one at a time, and puts the keyboard back where it was afterwards.</summary>
     public async Task OpenDialog(ContentDialog dialog)

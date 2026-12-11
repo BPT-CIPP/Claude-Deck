@@ -4,7 +4,11 @@
 # on this PC are listed, read only.
 #
 #   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
-#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Drop <file>|over:<file>] [-Claude <claude path>] [-Switch] [-Installed]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Drop <file>|over:<file>] [-Keys <steps>] [-After <seconds>] [-Claude <claude path>] [-Switch] [-Installed]
+#
+# -Keys types into the pane through the browser's own key events once the session has started, steps
+# separated by | (type:abc, key:shift+enter, key:ctrl+v, clip:<text>, raw:<bytes with \e \r \n>, wait:<ms>);
+# -After is how many seconds to wait before the pictures (default 12). The clipboard's text is put back.
 #
 # By default it builds the Debug program and runs that. -Installed runs the program
 # Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
@@ -17,6 +21,8 @@ param(
   [string]$Select = '',
   [string]$Drop = '',
   [string]$Claude = '',
+  [string]$Keys = '',
+  [string]$After = '',
   [switch]$Switch,
   [switch]$Installed
 )
@@ -59,6 +65,8 @@ $env:CLAUDE_DECK_CAPTURE_SELECT = $Select
 if ($Switch) { $env:CLAUDE_DECK_CAPTURE_SWITCH = '1' }
 # Drags this file (several: separated by |) over the terminal pane and, unless it starts with over:, drops it.
 if ($Drop) { $env:CLAUDE_DECK_CAPTURE_DROP = $Drop }
+if ($Keys) { $env:CLAUDE_DECK_CAPTURE_KEYS = $Keys }
+if ($After) { $env:CLAUDE_DECK_CAPTURE_AFTER = $After }
 try {
   $p = Start-Process -FilePath $exe.FullName -PassThru
   if ($p.WaitForExit(60000)) { "exit code: $($p.ExitCode)" } else { $p.Kill(); 'The app was still running after 60 seconds, and was ended.' }
@@ -68,6 +76,6 @@ try {
   $log = Join-Path $data 'logs\claude-deck.log'
   if (Test-Path $log) { 'log:'; Get-Content $log -Tail 30 }
 } finally {
-  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_DECK_CAPTURE_SELECT, Env:CLAUDE_DECK_CAPTURE_SWITCH, Env:CLAUDE_DECK_CAPTURE_DROP, Env:CLAUDE_DECK_CAPTURE_DROP_AFTER, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
+  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_DECK_CAPTURE_SELECT, Env:CLAUDE_DECK_CAPTURE_SWITCH, Env:CLAUDE_DECK_CAPTURE_DROP, Env:CLAUDE_DECK_CAPTURE_DROP_AFTER, Env:CLAUDE_DECK_CAPTURE_KEYS, Env:CLAUDE_DECK_CAPTURE_AFTER, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
   Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 }

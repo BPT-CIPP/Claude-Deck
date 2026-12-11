@@ -6,6 +6,31 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [Unreleased]
+
+### Added
+- **Preferences > Shortcuts** has two buttons. **Add desktop shortcut** puts a Claude Deck shortcut on
+  your desktop (same target, icon and description as the installer's Start menu one; a second press
+  says it is already there, and a shortcut that points at another copy or at a folder that is gone
+  is reported, with **Replace it** offered for the gone one). **Pin to taskbar** asks Windows to pin Claude Deck through its supported
+  taskbar API, and Windows shows its own confirmation. Where Windows does not offer the request, a
+  dialog gives the two manual steps.
+- **Shift+Enter adds a line break** to a session's prompt, with nothing to set up. It sends a line
+  feed, which Claude Code takes as a new line in any terminal (Ctrl+J). It's in the shortcuts
+  list (?) and the README.
+
+### Fixed
+- **Ctrl+V pastes text into a session.** The terminal turned Ctrl+V into a control character Claude
+  Code ignores on Windows, so only Alt+V (Claude Code's image paste) did anything. Ctrl+V now pastes
+  the clipboard's text; an image on the clipboard is attached through Claude Code's own Alt+V.
+  Ctrl+Shift+V keeps working.
+
+### Changed
+- **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
+  on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting and
+  plugin descriptions wrap at 760 px. Tables and editors (Plugin marketplaces, MCP servers,
+  Raw JSON, CLAUDE.md) keep the full width.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added

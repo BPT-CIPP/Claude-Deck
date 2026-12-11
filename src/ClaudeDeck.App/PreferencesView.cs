@@ -27,6 +27,8 @@ internal sealed class PreferencesView : UserControl
 
     /// <summary>Preferences' own buttons that the window carries out.</summary>
     public event Action? TestNotification;
+    public event Action? AddDesktopShortcut;
+    public event Action? PinToTaskbar;
     public event Action? TakeTour;
     /// <summary>"Allow API billing" was turned on or off.</summary>
     public event Action? BillingChanged;
@@ -41,7 +43,7 @@ internal sealed class PreferencesView : UserControl
 
     public PreferencesView()
     {
-        Content = new ScrollViewer { Content = page };
+        Content = new ScrollViewer { Content = Ui.FormWidth(page) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search preferences");
         ToolTipService.SetToolTip(search, "Search preferences (Ctrl+F or /)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
@@ -184,6 +186,11 @@ internal sealed class PreferencesView : UserControl
                 Deck.Live.ClearEnded();
             })),
             Ui.Row("Days an ended session stays listed", "From 1 to 365.", days)));
+
+        // ---- Shortcuts ----
+        page.Children.Add(Ui.Section("Shortcuts",
+            ActionRow("Desktop shortcut", "Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", "Add desktop shortcut", () => AddDesktopShortcut?.Invoke()),
+            ActionRow("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", "Pin to taskbar", () => PinToTaskbar?.Invoke())));
 
         // ---- Billing ----
         var billing = new ToggleSwitch { IsOn = prefs.AllowApiBilling };
@@ -335,6 +342,18 @@ internal sealed class PreferencesView : UserControl
         var target = focusTag is not null && editButtons.TryGetValue(focusTag, out var edit) ? edit : newTagButton;
         // The rebuilt controls are in the tree only after this pass.
         DispatcherQueue.TryEnqueue(() => target?.Focus(FocusState.Keyboard));
+    }
+
+    /// <summary>
+    /// A row with one button. The button's accessible name is its visible text (not the row's label, which Ui.Row
+    /// would give it), so a voice command that says what the button says finds it.
+    /// </summary>
+    private static Grid ActionRow(string label, string description, string buttonText, Action click)
+    {
+        var button = Ui.Button(buttonText, click);
+        var row = Ui.Row(label, description, button);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, buttonText);
+        return row;
     }
 
     private ToggleSwitch Toggle(Prefs prefs, string key, Action? then = null)
