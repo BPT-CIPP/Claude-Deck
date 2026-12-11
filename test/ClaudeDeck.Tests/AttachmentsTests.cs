@@ -145,6 +145,30 @@ public class AttachmentsTests
     }
 
     [Fact]
+    public void Drops_at_the_same_moment_each_keep_their_own_copy()
+    {
+        var key = Key();
+        var source = Source("same.txt", 2000);
+        var results = Enumerable.Range(0, 12).Select(_ => Task.Run(() => Attachments.Copy(key, [source]))).Select(t => t.Result).ToList();
+        var attached = results.SelectMany(r => r.Attached).ToList();
+        Assert.All(results, r => Assert.Empty(r.Refused));
+        Assert.Equal(12, attached.Select(a => a.Path).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.All(attached, a => Assert.Equal(2000, new FileInfo(a.Path).Length));
+    }
+
+    [Fact]
+    public void A_failed_copy_leaves_an_earlier_file_of_the_same_name_alone()
+    {
+        var key = Key();
+        var first = Attachments.Copy(key, [Source("keep.txt", 7)]).Attached.Single();
+        var source = Source("keep.txt", 5);
+        using (new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(RefusedWhy.Unreadable, Assert.Single(Attachments.Copy(key, [source]).Refused).Why);
+        Assert.Equal(7, new FileInfo(first.Path).Length);
+        Assert.Single(Directory.GetFiles(Attachments.FolderFor(key)));
+    }
+
+    [Fact]
     public void A_locked_file_is_refused_as_unreadable()
     {
         var key = Key();

@@ -52,12 +52,16 @@ ClaudeDeck.exe (one process, one window)
   the files with `chrome.webview.postMessageWithAdditionalObjects`; the host reads each file's path
   from `WebMessageReceivedEventArgs.AdditionalObjects` (`CoreWebView2File.Path`) in
   `TerminalPane.AttachDropped`. Checked with the browser's own drag events (a drag simulated
-  through the DevTools protocol, `CLAUDE_DECK_CAPTURE_DROP` in `tools/smoke-app.ps1` runs): the
+  through the DevTools protocol, run by `tools/smoke-app.ps1 -Drop <file>`, which sets `CLAUDE_DECK_CAPTURE_DROP` for an unattended capture run only): the
   overlay, the copy, the typed paste, the success toast and the too-large toast all worked. Not
   checked: a real drag from File Explorer, which reaches the page through WebView2's own handling
   of Windows drag and drop, and a file Windows builds on the fly (an Outlook attachment), which has
   no path and is refused with a notice. An ended session's overlay reads "Resume this session to
-  drop files". Dropped copies are kept until deleted by hand.
+  drop files" and a drop there is answered with that notice (the page keeps the drop effect at copy so
+  the drop still arrives). The conversation reader of an ended or outside session takes drops natively
+  (`AllowDrop` on the surface, `SessionsView.OnSurfaceDragOver` and `OnSurfaceDrop`): the drag caption
+  and the notice say why nothing is attached. Names are claimed by creating the file (`CreateNew`),
+  so drops at the same moment never share or delete each other's copy. Dropped copies are kept until deleted by hand.
 - **Copy last reply, Export and Redraw screen** are in the More menu and the row menu. Copy last
   reply and Export read the transcript (`TranscriptExport`, `History.ReadTranscriptWhole`), so they
   work while Claude is busy and for an ended or outside session; Export uses the same save picker and

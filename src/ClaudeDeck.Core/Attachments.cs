@@ -92,25 +92,51 @@ public static class Attachments
             var shown = string.IsNullOrWhiteSpace(source) ? "dropped item" : Path.GetFileName(source.TrimEnd('\\', '/')) is { Length: > 0 } n ? n : source;
             if (string.IsNullOrWhiteSpace(source)) { refused.Add(new RefusedFile(shown, RefusedWhy.Unreadable)); continue; }
             if (Directory.Exists(source)) { refused.Add(new RefusedFile(shown, RefusedWhy.NotAFile)); continue; }
-            string? dest = null;
             try
             {
                 var info = new FileInfo(source);
                 if (!info.Exists) { refused.Add(new RefusedFile(shown, RefusedWhy.Unreadable)); continue; }
                 if (info.Length > maxBytes) { refused.Add(new RefusedFile(shown, RefusedWhy.TooLarge)); continue; }
                 Directory.CreateDirectory(folder);
-                var name = UniqueName(folder, SafeName(info.Name));
-                dest = Path.Combine(folder, name);
-                File.Copy(source, dest, overwrite: false);
-                attached.Add(new AttachedFile(name, dest));
+                attached.Add(CopyUnique(folder, source, SafeName(info.Name)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
             {
-                if (dest is not null) { try { File.Delete(dest); } catch (IOException) { /* left behind; harmless */ } catch (UnauthorizedAccessException) { /* left behind; harmless */ } }
                 refused.Add(new RefusedFile(shown, RefusedWhy.Unreadable));
             }
         }
         return new AttachResult(attached, refused);
+    }
+
+    /// <summary>
+    /// Copies <paramref name="source"/> into <paramref name="folder"/> under the first free name. The name
+    /// is claimed by creating the file (CreateNew), so two drops at once never share one; a copy that
+    /// fails part way deletes only the file this call created.
+    /// </summary>
+    private static AttachedFile CopyUnique(string folder, string source, string name)
+    {
+        var ext = Path.GetExtension(name);
+        var stem = name[..^ext.Length];
+        for (var n = 1; ; n++)
+        {
+            var candidate = n == 1 ? name : $"{stem} ({n}){ext}";
+            var dest = Path.Combine(folder, candidate);
+            FileStream output;
+            try { output = new FileStream(dest, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+            catch (IOException) when (File.Exists(dest)) { continue; }
+            try
+            {
+                using (output)
+                using (var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                    input.CopyTo(output);
+            }
+            catch
+            {
+                try { File.Delete(dest); } catch (IOException) { /* left behind; harmless */ } catch (UnauthorizedAccessException) { /* left behind; harmless */ }
+                throw;
+            }
+            return new AttachedFile(candidate, dest);
+        }
     }
 
     /// <summary>The line for a successful drop: "Attached error.png" or "Attached 3 files"; null when nothing was attached.</summary>

@@ -31,11 +31,14 @@ public sealed partial class SessionsView
     private void AddConversationItems(IList<MenuFlyoutItemBase> items, SessionView s)
     {
         var file = TranscriptFile(s);
+        var noReply = file is null || s.UserTurns == 0;
         items.Add(new MenuFlyoutSeparator());
-        items.Add(Ui.MenuItem("Copy last reply", () => CopyLastReply(s), enabled: file is not null && s.UserTurns > 0, whyDisabled: "No reply to copy yet", glyph: ""));
-        items.Add(Ui.MenuItem("Export...", () => ExportConversation(s), enabled: file is not null, whyDisabled: "Nothing to export yet", glyph: ""));
+        // WinUI 3 shows no tooltip on a disabled menu item, so the reason is a line of its own above the pair.
+        if (noReply) items.Add(Ui.MenuItem(file is null ? "Conversation: Nothing to copy or export yet" : "Conversation: No reply to copy yet", () => { }, enabled: false));
+        items.Add(Ui.MenuItem("Copy last reply", () => CopyLastReply(s), enabled: !noReply, glyph: "\uE8C8"));
+        items.Add(Ui.MenuItem("Export...", () => ExportConversation(s), enabled: file is not null, glyph: "\uE74E"));
         if (s.IsExternal || s.State != "running") return;
-        items.Add(Ui.MenuItem("Redraw screen", () => Redraw(s), glyph: ""));
+        items.Add(Ui.MenuItem("Redraw screen", () => Redraw(s), glyph: "\uE72C"));
     }
 
     private async void CopyLastReply(SessionView s)
@@ -87,10 +90,43 @@ public sealed partial class SessionsView
             catch (IOException) { failed = true; } // being written; the next change reads it again
         }
         if (transcriptShown != key) return; // another session was picked meanwhile
-        Transcript.EmptyMessage = failed ? "This conversation couldn't be read." : "No messages in this conversation yet.";
+        if (failed)
+        {
+            // Try again on the next look instead of waiting for the file's stamp to change.
+            transcriptShown = null;
+            if (again)
+            {
+                // A re-read that failed keeps the conversation already on screen.
+                Transcript.SetWarning("The latest changes couldn't be read, so what is shown may be out of date. It is read again when you come back to this session.");
+                return;
+            }
+            transcriptSession = null;
+        }
+        Transcript.EmptyMessage = failed ? "This conversation couldn't be read. It is read again when you come back to this session." : "No messages in this conversation yet.";
         // A session still running elsewhere grows at the end, which is where it is read; an ended one is read from the end too.
         Transcript.SetItems(items, again ? Controls.TranscriptView.Start.Keep : Controls.TranscriptView.Start.End);
-        Transcript.SetWarning(failed ? "Parts of this transcript couldn't be read, so what is shown may be incomplete. It is read again when the session changes."
-            : items.Count >= TranscriptLimit ? $"Showing the latest {TranscriptLimit:N0} messages. Export has the whole conversation." : null);
+        Transcript.SetWarning(items.Count >= TranscriptLimit ? $"Showing the latest {TranscriptLimit:N0} messages. Export has the whole conversation." : null);
+    }
+
+    // ---- files dragged onto the conversation of an ended or outside session ---------------------------
+    // The reader has no prompt to type into: a drag says why, and a drop says it again as a notice.
+    private static string DropRefusal(SessionView s) => s.IsExternal ? "Continue this session here to drop files" : "Resume this session to drop files";
+
+    private void OnSurfaceDragOver(object sender, DragEventArgs e)
+    {
+        if (Transcript.Visibility != Visibility.Visible || Selected is not { } s || !e.DataView.Contains(Windows.ApplicationModel.DataTransfer.StandardDataFormats.StorageItems)) return;
+        // Copy is accepted so the drop arrives and can be answered with a notice; the caption says why nothing is attached.
+        e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = DropRefusal(s);
+        e.DragUIOverride.IsContentVisible = false;
+        e.DragUIOverride.IsGlyphVisible = false;
+        e.Handled = true;
+    }
+
+    private void OnSurfaceDrop(object sender, DragEventArgs e)
+    {
+        if (Transcript.Visibility != Visibility.Visible || Selected is not { } s) return;
+        Tell(DropRefusal(s) + ".", null, null);
+        e.Handled = true;
     }
 }

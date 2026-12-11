@@ -138,7 +138,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
                     pageReady = true;
                     if (look is not null) Send((JsonObject)look.DeepClone());
                     Attach();
-                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP"))) _ = DropForCapture();
+                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP"))) _ = DropForCapture();
                     break;
                 case "drop":
                     _ = AttachDropped(message["names"]?.AsArray().Select(n => n?.GetValue<string>() ?? "").ToList() ?? [], extras);
@@ -209,7 +209,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
     }
 
     /// <summary>
-    /// For tools\smoke-app.ps1: with CLAUDE_DECK_CAPTURE_DROP set to a file, drags it over the pane (the
+    /// For tools\smoke-app.ps1 -Drop (an unattended capture run only): with CLAUDE_DECK_CAPTURE_DROP set to a file, drags it over the pane (the
     /// drop overlay shows) and, unless the value starts with "over:", drops it, through the browser's
     /// own drag events (the Windows drag and drop that hands a drop to WebView2 is not exercised).
     /// </summary>

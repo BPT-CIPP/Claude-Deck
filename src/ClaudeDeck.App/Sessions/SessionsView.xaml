@@ -214,9 +214,9 @@
 
             <Border x:Name="FocusBar" Grid.Row="4" Background="{ThemeResource DeckBorderSubtleBrush}" />
 
-            <Grid x:Name="Surface" Grid.Row="5">
+            <Grid x:Name="Surface" Grid.Row="5" AllowDrop="True" DragOver="OnSurfaceDragOver" Drop="OnSurfaceDrop">
                 <Border x:Name="TerminalHost" />
-                <c:TranscriptView x:Name="Transcript" Visibility="Collapsed" />
+                <c:TranscriptView x:Name="Transcript" AutomationProperties.Name="Conversation" Visibility="Collapsed" />
                 <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="460">
                     <TextBlock x:Name="EmptyTitle" Text="No active sessions" Style="{StaticResource DeckSectionTitleStyle}" HorizontalAlignment="Center" />
                     <TextBlock x:Name="EmptyText" Style="{StaticResource DeckBodyStyle}" TextWrapping="Wrap" HorizontalTextAlignment="Center"

@@ -134,7 +134,8 @@
   window.addEventListener('dragover', (e) => {
     if (!hasFiles(e)) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = ended ? 'none' : 'copy';
+    // Stays "copy" while ended too: the drop still fires and the host answers with its notice.
+    e.dataTransfer.dropEffect = 'copy';
     showDrop();
   }, true);
   window.addEventListener('dragleave', (e) => {
@@ -145,7 +146,14 @@
     e.preventDefault();
     hideDrop();
     const files = [...e.dataTransfer.files];
-    if (files.length) deck.postMessageWithAdditionalObjects({ t: 'drop', names: files.map((f) => f.name) }, files);
+    if (!files.length) return;
+    const names = files.map((f) => f.name);
+    try {
+      deck.postMessageWithAdditionalObjects({ t: 'drop', names }, files);
+    } catch (err) {
+      // A file that can't be handed over: the host lists each name as unreadable.
+      post({ t: 'drop', names });
+    }
   }, true);
 
   function fitNow() {
