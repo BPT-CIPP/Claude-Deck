@@ -197,6 +197,72 @@ public class UpdateTests
     }
 
     [Fact]
+    public void An_installed_copy_is_told_from_a_built_one_by_the_installers_marker_file()
+    {
+        var folder = Path.Combine(Box.Root, $"kind-{Guid.NewGuid().ToString()[..8]}");
+        Directory.CreateDirectory(folder);
+        Assert.Equal(InstallKind.Source, Update.KindOf(folder, root: @"C:\src\Claude-Deck"));
+        Assert.Equal(InstallKind.Unknown, Update.KindOf(folder, root: null)); // a download made without git
+        File.WriteAllText(Path.Combine(folder, Update.InstalledMarker), "installed");
+        Assert.Equal(InstallKind.Installed, Update.KindOf(folder, root: null));
+        // A .git folder somewhere above the install (a home folder kept in git, say) doesn't make it a clone.
+        Assert.Equal(InstallKind.Installed, Update.KindOf(folder, root: @"C:\Users\someone"));
+    }
+
+    private static JsonNode? Release(string tag, string? page = null) =>
+        new JsonObject { ["tag_name"] = tag, ["html_url"] = page ?? $"https://github.com/BPT-CIPP/Claude-Deck/releases/tag/{tag}", ["draft"] = false };
+
+    [Fact]
+    public void An_installed_copy_offers_a_newer_release_with_its_page_and_nothing_to_install()
+    {
+        var found = Update.CheckRelease("2.5.0", () => Release("v2.7.0"));
+        Assert.Equal(new ReleaseCheck(true, "2.5.0", "2.7.0", "https://github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0"), found);
+        Assert.True(Update.CheckRelease("2.9.9", () => Release("v2.10.0")).Available); // numbers, not text
+    }
+
+    [Fact]
+    public void An_installed_copy_that_is_current_or_ahead_has_nothing_to_offer()
+    {
+        Assert.False(Update.CheckRelease("2.7.0", () => Release("v2.7.0")).Available);
+        Assert.False(Update.CheckRelease("2.8.0", () => Release("v2.7.0")).Available);
+        Assert.Equal(new ReleaseCheck(false, "2.7.0", "2.7.0", "https://github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0"), Update.CheckRelease("2.7.0", () => Release("v2.7.0")));
+    }
+
+    [Fact]
+    public void A_release_check_with_no_release_or_an_unreadable_tag_finds_nothing()
+    {
+        Assert.Equal(new ReleaseCheck(false, "2.5.0", null, null), Update.CheckRelease("2.5.0", () => null)); // GitHub answered 404: no release yet
+        Assert.False(Update.CheckRelease("2.5.0", () => Release("nightly")).Available);
+        Assert.False(Update.CheckRelease("2.5.0", () => new JsonObject()).Available);
+        Assert.False(Update.CheckRelease(null, () => Release("v2.7.0")).Available); // this copy's own version unknown
+    }
+
+    [Fact]
+    public void A_release_page_that_is_not_on_Claude_Decks_repository_is_replaced_by_the_releases_page()
+    {
+        var found = Update.CheckRelease("2.5.0", () => Release("v2.7.0", "https://example.com/phish"));
+        Assert.True(found.Available);
+        Assert.Equal(Update.ReleasesPage, found.Url);
+        Assert.Equal(Update.ReleasesPage, Update.CheckRelease("2.5.0", () => new JsonObject { ["tag_name"] = "v2.7.0" }).Url);
+    }
+
+    [Fact]
+    public void A_release_check_GitHub_cant_answer_says_to_check_the_connection()
+    {
+        var error = Assert.Throws<UserError>(() => Update.CheckRelease("2.5.0", () => throw new InvalidOperationException("GitHub did not answer in time")));
+        Assert.Contains("GitHub did not answer in time", error.Message);
+        Assert.Contains("internet connection", error.Message);
+        Assert.Null(Update.Prerequisite(error));
+    }
+
+    [Fact]
+    public void The_release_check_asks_one_public_address_on_Claude_Decks_repository()
+    {
+        Assert.Equal("https://api.github.com/repos/BPT-CIPP/Claude-Deck/releases/latest", Update.LatestReleaseUrl);
+        Assert.StartsWith("https://github.com/BPT-CIPP/Claude-Deck/", Update.ReleasesPage);
+    }
+
+    [Fact]
     public void Installing_a_prerequisite_only_Git_or_the_GitHub_CLI_nothing_to_do_when_it_is_there_and_a_clear_message_when_winget_fails()
     {
         Assert.Contains("only installs Git or the GitHub CLI", Assert.Throws<UserError>(() => Update.InstallTool("node")).Message);

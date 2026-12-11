@@ -11,8 +11,8 @@ Guidance for Claude Code working in this repository.
 Claude Deck is a Windows program for Claude Code sessions: C#, .NET 8, a WinUI 3 window, whose
 sessions are Claude Code's own terminal interface (in a pseudo-console, drawn by a vendored xterm.js
 in the window's one WebView2 pane), plus the session list, History, a change timeline and a Claude
-Code settings editor. It is built on each PC from this repo. **Read
-[docs/NATIVE-APP.md](docs/NATIVE-APP.md) before working on it.**
+Code settings editor. It is installed from the signed MSI (`installer/`), or built on the PC from
+this repo. **Read [docs/NATIVE-APP.md](docs/NATIVE-APP.md) before working on it.**
 
 - `ClaudeDeck.sln`: `src/ClaudeDeck.Core` (logic, each file with its tests), `src/ClaudeDeck.App`
   (the window), `test/ClaudeDeck.Tests` (xunit). `Start-ClaudeDeckApp.ps1` builds, starts and
@@ -59,12 +59,15 @@ node tools/make-icons.js   # regenerate public/icons/claude-deck.ico after chang
   (`.claude/hooks/guard-git-push.js`) refuses any push to `main` and any force-push, however it's
   written, backed by deny rules in `.claude/settings.json`. Commits on `main` aren't blocked; don't
   make them.
-- **One program of Claude Deck's own, built on each PC, and no others.** Managed PCs commonly run
+- **One program of Claude Deck's own, and no others: installed from the signed MSI, or built on
+  the PC from source.** The MSI (`installer/`, built and signed by hand for each release, see
+  docs/CONTRIBUTING.md) is the normal install. For a source build, managed PCs commonly run
   Defender's attack surface reduction rule that blocks programs Windows has not seen before (event
   1121, rule `01443614-cd74-433a-b99e-2ecdc07bfc25`), and a program built on the PC is always one.
   So it is built under a folder the organization's Defender policy excludes from that rule;
   anywhere else the freshly built program is refused with "Access is denied". Never work around
-  that block; build in an excluded folder. The program starts only `claude.exe`, `git` (and `gh`
+  that block; build in an excluded folder. Signing credentials never enter the repo or its
+  workflows: the owner signs the files by hand outside it. The program starts only `claude.exe`, `git` (and `gh`
   only as git's credential helper), `winget.exe` on a yes, `explorer.exe` and Windows PowerShell
   (docs/NATIVE-APP.md). Third-party files are vendored as plain files only (`public/vendor/`:
   xterm.js, the settings schema); ask before adding any.
@@ -76,9 +79,12 @@ node tools/make-icons.js   # regenerate public/icons/claude-deck.ico after chang
   npm's public list of Claude Code release channels, skipped when Claude Code's updates or
   non-essential traffic are off; it only offers `claude update`, never runs it unasked. `Usage`
   reads the sign-in token from `.credentials.json`, never refreshes or rewrites it (Claude Code owns
-  it), and sends it only to that endpoint. The update check runs `git fetch` from GitHub for a clean
-  copy on `main` only, and only fast-forwards after the user says yes. `tools/smoke-app.ps1` makes
-  none of them, and tests make none.
+  it), and sends it only to that endpoint. The update check of a source copy runs `git fetch` from
+  GitHub for a clean copy on `main` only, and only fast-forwards after the user says yes. An
+  installed copy (`installed-from-msi.txt` beside the program, `Update.Kind`) instead makes one
+  public GET for GitHub's latest release (`Update.CheckRelease`, no token) and offers a button that
+  opens that release's page; the program downloads and installs nothing. `tools/smoke-app.ps1`
+  makes none of them, and tests make none.
 - **Sessions use the Claude plan, never per-use billing.** `Billing.RequirePlan` refuses to start a
   session when Claude Code would bill an Anthropic API or cloud account (an API key, a key helper,
   or a cloud-provider switch, from the environment or Claude Code's settings). The only way past it

@@ -55,6 +55,9 @@ change. The smoke run starts the real window against a throwaway data folder ins
 powershell -NoProfile -File tools\smoke-app.ps1 [-View sessions|history|settings|preferences|changes] [-Theme <id>]
 ```
 
+`-Program <path to ClaudeDeck.exe>` runs another built copy as it is (the installer's program
+folder, or an MSI extracted with `msiexec /a`), which shows that a packaged layout starts.
+
 It runs the real `claude.exe` in the pane, sends no prompt and makes no outbound request, and saves
 a picture of the view and of the whole window. It clicks nothing: say so when a change was only seen
 in a picture.

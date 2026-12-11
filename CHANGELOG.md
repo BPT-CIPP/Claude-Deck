@@ -6,6 +6,30 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.7.0] - 2026-12-11
+
+### Added
+- **A Windows installer (MSI)**, built with WiX 5.0.2 from `installer/`. It installs the
+  self-contained build under `%LOCALAPPDATA%\Programs\Claude Deck` for the current user with no
+  administrator prompt (a per-machine install under Program Files is `msiexec /i <msi> ALLUSERS=1`
+  from an elevated prompt), adds a Start menu shortcut named *Claude Deck* and an optional desktop
+  shortcut (`DESKTOPSHORTCUT=1`), lists itself in Settings > Apps with the publisher *Bastionpoint
+  Technology*, upgrades an older install in place, and refuses to replace a newer one with a clear
+  message. Uninstalling leaves the data folder alone. A PC without the WebView2 Evergreen Runtime
+  gets a message with the download link. Building from source stays supported.
+- **`tools/Build-Installer.ps1`** builds the program and the MSI for a release. It pauses twice so
+  the files can be signed by hand (first Claude Deck's own binaries, then the MSI), checks every
+  signature with `Get-AuthenticodeSignature` (valid and timestamped) before it goes on, and ends by
+  printing the file's SHA-256 and the `gh release upload` command. `-SkipSigning` builds an
+  `...-unsigned.msi` for testing. It signs and uploads nothing.
+- **Installed copies check GitHub's latest release.** A copy installed from the MSI (it has
+  `installed-from-msi.txt` beside the program) compares its version with the newest published
+  release, as the window opens and on *Check for updates*. When one is newer the bar says *Claude
+  Deck X is available* with an **Open release page** button that opens the release in the browser.
+  Nothing is downloaded or installed by the program. One public request, no token.
+- `tools/smoke-app.ps1 -Program <ClaudeDeck.exe>` runs any built copy (the installer's program
+  folder, for one) against the throwaway data folder.
+
 ## [2.5.0] - 2026-12-11
 
 ### Added
@@ -986,6 +1010,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.7.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.5.0...v2.7.0
 [2.5.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1

@@ -1,0 +1,3 @@
+This copy of Claude Deck was installed from its Windows installer (the MSI).
+Claude Deck reads this file's presence to know it is an installed copy rather than one built
+from source, and then checks GitHub's latest release for updates instead of a git clone.

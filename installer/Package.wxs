@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Claude Deck's installer, built with WiX 5.0.2 (see ClaudeDeck.Installer.wixproj).
+
+  Scope: one package for either context (Scope="perUserOrMachine", which sets ALLUSERS=2 and
+  MSIINSTALLPERUSER=1). Double-clicking it installs for the current user with no administrator
+  prompt, into %LOCALAPPDATA%\Programs\Claude Deck. Installing for every user is a command-line
+  choice, from an elevated prompt: msiexec /i <msi> ALLUSERS=1 (then Program Files\Claude Deck and
+  the all-users Start menu). Both folders come from ProgramFiles64Folder, which Windows Installer
+  points at the right place for the context (learn.microsoft.com/windows/win32/msi/installation-context).
+
+  Optional desktop shortcut: msiexec /i <msi> DESKTOPSHORTCUT=1 (Preferences > Shortcuts in the
+  program makes the same shortcut too).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!-- The Publisher shown in Add or remove programs. -->
+  <?define Manufacturer = "Bastionpoint Technology" ?>
+  <!-- Never change this: it is how a newer installer finds and replaces an older install. -->
+  <?define UpgradeCode = "774AD119-1C55-4AD5-B024-AF39AEC5E025" ?>
+  <?define RepoUrl = "https://github.com/BPT-CIPP/Claude-Deck" ?>
+
+  <Package
+    Name="Claude Deck"
+    Manufacturer="$(Manufacturer)"
+    Version="$(DeckVersion)"
+    UpgradeCode="$(UpgradeCode)"
+    Scope="perUserOrMachine"
+    Language="1033">
+
+    <!-- A newer installer replaces an older one; installing an older one over a newer one is refused. -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Claude Deck is already installed. Remove it in Settings > Apps first if you want to go back to this older version." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ClaudeDeck.ico" SourceFile="$(DeckRepoRoot)\public\icons\claude-deck.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ClaudeDeck.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(RepoUrl)" />
+    <Property Id="ARPHELPLINK" Value="$(RepoUrl)/issues" />
+
+    <!-- Windows 10 version 2004 (build 19041) or later, 64-bit: what the program is built for. -->
+    <Launch Condition="Installed OR (VersionNT64 AND WindowsBuild &gt;= 19041)" Message="Claude Deck needs 64-bit Windows 10 version 2004 or later, or Windows 11." />
+
+    <!--
+      The Evergreen WebView2 Runtime draws the terminal pane. Microsoft's documented check: the pv
+      value under the runtime's EdgeUpdate client key, per-machine (the 32-bit registry view on 64-bit
+      Windows) or per-user; a value that is missing, empty or 0.0.0.0 means it is not installed
+      (learn.microsoft.com/microsoft-edge/webview2/concepts/distribution). The runtime is not bundled.
+    -->
+    <Property Id="WEBVIEW2_MACHINE">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBVIEW2_USER">
+      <RegistrySearch Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+    </Property>
+    <Launch
+      Condition="Installed OR (WEBVIEW2_MACHINE AND WEBVIEW2_MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2_USER AND WEBVIEW2_USER &lt;&gt; &quot;0.0.0.0&quot;)"
+      Message="Claude Deck needs the Microsoft Edge WebView2 Runtime, which is part of Windows 11 and of Microsoft Edge. Install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/ and then run this installer again." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Claude Deck" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Claude Deck" Level="1" AllowAbsent="no">
+      <!-- Everything a self-contained win-x64 publish of src\ClaudeDeck.App produced, without symbols. -->
+      <Files Include="$(DeckPublishDir)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(DeckPublishDir)\**\*.pdb" />
+      </Files>
+
+      <!-- Its presence tells the program it is an installed copy (Update.Kind). -->
+      <Component Id="InstalledMarker" Directory="INSTALLFOLDER">
+        <File Id="InstalledMarkerFile" Source="installed-from-msi.txt" />
+      </Component>
+
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="StartMenuShortcutLink" Name="Claude Deck" Description="Run and watch Claude Code sessions" Target="[INSTALLFOLDER]ClaudeDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ClaudeDeck.ico" />
+        <!-- HKCU keeps ICE57 satisfied for a shortcut in a package that can install either way. -->
+        <RegistryValue Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Condition="DESKTOPSHORTCUT = 1">
+        <Shortcut Id="DesktopShortcutLink" Name="Claude Deck" Description="Run and watch Claude Code sessions" Target="[INSTALLFOLDER]ClaudeDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ClaudeDeck.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+  </Package>
+</Wix>

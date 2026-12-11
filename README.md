@@ -10,8 +10,9 @@ and pick up old conversations from history. It also edits your Claude Code setti
 - **Your plan, your sign-in.** Sessions run your own `claude` with your sign-in, so they use your
   Claude plan exactly as any Claude Code session does. Everything else Claude Deck shows comes from
   files Claude Code already writes.
-- **Built on your PC.** Claude Deck is one Windows program (C#, WinUI 3), built from this folder
-  with the .NET SDK, in a location your organization's Defender policy allows.
+- **One program.** Claude Deck is one Windows program (C#, WinUI 3), installed from the MSI or
+  built from this folder with the .NET SDK, in a location your organization's Defender policy
+  allows.
 
 ## Contents
 
@@ -43,6 +44,21 @@ location your organization's Defender policy excludes from that rule. Whoever ma
 your PC can tell you which folders those are.
 
 ## Install
+
+### Install with the installer
+
+Download `ClaudeDeck-<version>-x64.msi` from the
+[latest release](https://github.com/BPT-CIPP/Claude-Deck/releases/latest) and open it. It installs
+for your Windows user under `%LOCALAPPDATA%\Programs\Claude Deck` (no administrator prompt), adds a
+**Claude Deck** Start menu shortcut, and lists Claude Deck in Settings > Apps. It carries its own
+.NET runtime; the Microsoft Edge WebView2 Runtime (part of Windows 11) and Claude Code are the two
+things to have on the PC.
+A newer version installs over an older one, and uninstalling leaves your data folder alone. An
+installed copy checks GitHub's latest release when its window opens and offers **Open release
+page** when one is newer. Per-machine install and the optional desktop shortcut:
+`msiexec /i ClaudeDeck-<version>-x64.msi ALLUSERS=1 DESKTOPSHORTCUT=1` from an elevated prompt.
+
+### Build from source
 
 1. **Download it.** In PowerShell, from a folder Defender's policy allows (see above):
    ```powershell

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -42,6 +43,16 @@ internal static class Deck
         if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
         Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { ArgumentList = { folder } });
     }
+
+    /// <summary>Opens a web page (https only) in the default browser, through explorer.exe like a folder.</summary>
+    public static void OpenLink(string? url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
+        Process.Start(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")) { ArgumentList = { uri.AbsoluteUri } });
+    }
+
+    /// <summary>This program's version (package.json's, as built in), or "" when it can't be read.</summary>
+    public static string Version => Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "";
 
     /// <summary>What to type to pick this conversation up in any terminal.</summary>
     public static string ResumeCommand(string sessionId) => $"claude --resume {sessionId}";

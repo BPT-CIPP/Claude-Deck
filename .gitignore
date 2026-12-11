@@ -28,6 +28,8 @@ CLAUDE.local.md
 bin/
 obj/
 /app/
+# What tools/Build-Installer.ps1 builds: the program folder and the MSI
+/installer/out/
 
 # Dependencies (there are none, but npm creates this if someone runs npm install)
 node_modules/
