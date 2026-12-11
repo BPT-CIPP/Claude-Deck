@@ -246,6 +246,10 @@ internal sealed class PreferencesView : UserControl
         about.Add(Ui.Row("Guided tour", "A short walk through the window.", Ui.Button("Take the tour", () => TakeTour?.Invoke())));
         page.Children.Add(Ui.Section("About", [.. about]));
         page.Children.Add(noMatch);
+        // For tools/smoke-app.ps1's pictures: CLAUDE_DECK_CAPTURE_PREFS_FIND searches for that text (with a picture asked for),
+        // which brings rows below the fold into the picture.
+        if (search.Text.Length == 0 && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_PREFS_FIND") is { Length: > 0 } find)
+            search.Text = find;
         ApplySearch();
         filling = false;
     }
