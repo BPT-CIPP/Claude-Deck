@@ -19,8 +19,12 @@ public sealed partial class SessionsView
     private readonly SubagentReader subagentReader = new();
     private IReadOnlyList<SubagentInfo> subagents = [];
     private string? insightsSession;
-    private string pillKey = "";
     private bool inspectorOpen;
+    private Button? subagentsPill;
+    private string? factsKey, factsSession;
+    private bool tokensFlyoutOpen, factsDirty;
+    private int subagentsAgain;
+    private bool addingSubagentsFact;
     private SubagentsPane? dialogPane;
     private long subagentsReadAt;
     private int subagentsReading;
@@ -41,11 +45,17 @@ public sealed partial class SessionsView
         SizeChanged += (_, _) =>
         {
             // The terminal keeps its width: a window that has become too narrow for the inspector closes it.
-            if (inspectorOpen && WindowWidth < DialogBelowWidth) CloseInspector();
+            if (inspectorOpen && !InspectorFits) CloseInspector(focus: false);
         };
     }
 
     private double WindowWidth => XamlRoot?.Size.Width ?? ActualWidth;
+
+    /// <summary>
+    /// The inspector goes beside the terminal when the window is wide enough and the session pane still
+    /// has its minimum width with the list at its narrowest (the list gives up width first, see ApplyListWidth).
+    /// </summary>
+    private bool InspectorFits => WindowWidth >= DialogBelowWidth && ActualWidth >= MinViewWidth + InspectorWidth;
 
     // ---- the subagents -------------------------------------------------------------------------
     /// <summary>Looks at the selected session's subagent files off the UI thread and updates the pill and the inspector.</summary>
@@ -59,15 +69,21 @@ public sealed partial class SessionsView
             return;
         }
         if (!force && Clock.Now() - subagentsReadAt < 1500) return;
-        if (Interlocked.Exchange(ref subagentsReading, 1) == 1) return;
+        if (Interlocked.Exchange(ref subagentsReading, 1) == 1)
+        {
+            // A read is under way (maybe for another session): ask again when it is done.
+            if (force) Volatile.Write(ref subagentsAgain, 1);
+            return;
+        }
         subagentsReadAt = Clock.Now();
         var id = s.Id;
+        var running = s.State == "running";
         _ = Task.Run(() =>
         {
             try
             {
                 var now = Clock.Now();
-                var list = subagentReader.Read(file, now);
+                var list = subagentReader.Read(file, now, running);
                 DispatcherQueue.TryEnqueue(() =>
                 {
                     if (Selected?.Id == id) SetSubagents(id, list);
@@ -77,6 +93,13 @@ public sealed partial class SessionsView
             finally
             {
                 Interlocked.Exchange(ref subagentsReading, 0);
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    // Another session was picked, the session started or ended, or a forced read was skipped meanwhile: read again.
+                    var again = Interlocked.Exchange(ref subagentsAgain, 0) == 1;
+                    var stale = Selected is not { } now2 || now2.Id != id || (now2.State == "running") != running;
+                    if (again || stale) RefreshSubagents(force: true);
+                });
             }
         });
     }
@@ -88,30 +111,59 @@ public sealed partial class SessionsView
         var now = Clock.Now();
         Inspector.SetAgents(list, now);
         dialogPane?.SetAgents(list, now);
-        // The pill shows the count and whether any is running; the facts are drawn again only when that changes.
-        var key = $"{list.Count}:{list.Count(a => a.Status == SubagentStatus.Running)}";
-        if (key != pillKey && Selected is { } s)
+        // The pill shows the count and whether any is running; ShowFacts draws the row again only when that changed.
+        // (Not from inside AddSubagentsFact: it is drawing the row and uses the list as it stands afterwards.)
+        if (!addingSubagentsFact && Selected is { } s) ShowFacts(s);
+    }
+
+    /// <summary>
+    /// Whether the facts row needs drawing: only when something it shows has changed, so a flyout, focus or a
+    /// press in progress isn't lost to a refresh that changed nothing. While the token breakdown is open the
+    /// row is left alone and drawn once it closes.
+    /// </summary>
+    private bool FactsChanged(SessionView s)
+    {
+        var sub = insightsSession == s.Id ? $"{subagents.Count}:{subagents.Count(a => a.Status == SubagentStatus.Running)}" : "0:0";
+        var tokens = s.Tokens is { } t ? string.Join(",", TokenBreakdown.Rows(t, s.SubagentTokens).Select(r => r.Count)) : "";
+        var key = string.Join("|", s.Id, s.Cwd, s.GitBranch, s.SessionId, s.Model, s.Command, s.CostUSD, s.UserTurns, s.ContextTokens, tokens,
+            s.State, s.Status, s.IsExternal, sub, ActualTheme, System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Models.LoadCached()));
+        if (key == factsKey && factsSession == s.Id && Facts.Children.Count > 0) return false;
+        if (tokensFlyoutOpen && factsSession == s.Id)
         {
-            pillKey = key;
-            ShowFacts(s);
+            factsDirty = true;
+            return false;
         }
+        factsKey = key;
+        factsSession = s.Id;
+        return true;
     }
 
     /// <summary>The "N subagents" pill, first in the facts row; hidden when the session has none.</summary>
     private void AddSubagentsFact(SessionView s)
+    {
+        addingSubagentsFact = true;
+        try { RefreshForFacts(s); }
+        finally { addingSubagentsFact = false; }
+        AddSubagentsPill();
+    }
+
+    private void RefreshForFacts(SessionView s)
     {
         if (insightsSession != s.Id)
         {
             // Another session: the list starts empty and fills in with the first read.
             insightsSession = s.Id;
             subagents = [];
-            pillKey = "0:0";
-            Inspector.ShowList();
-            Inspector.SetAgents([], Clock.Now());
+            Inspector.BeginLoading();
             RefreshSubagents(force: true);
         }
         ApplyInspector();
         RefreshSubagents();
+    }
+
+    private void AddSubagentsPill()
+    {
+        subagentsPill = null;
         if (subagents.Count == 0) return;
         var running = subagents.Count(a => a.Status == SubagentStatus.Running);
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
@@ -126,19 +178,20 @@ public sealed partial class SessionsView
         ToolTipService.SetToolTip(pill, "Show the subagents this session started");
         AutomationProperties.SetName(pill, $"{summary}. Show the subagents.");
         pill.Click += (_, _) => ToggleInspector();
+        subagentsPill = pill;
         Facts.Children.Add(pill);
     }
 
     // ---- the inspector: beside the terminal, or a dialog in a narrow window ---------------------------
     private void ToggleInspector()
     {
-        if (inspectorOpen) CloseInspector();
+        if (inspectorOpen) CloseInspector(focus: false); // the pill keeps focus
         else OpenInspector();
     }
 
     private async void OpenInspector()
     {
-        if (WindowWidth >= DialogBelowWidth)
+        if (InspectorFits)
         {
             inspectorOpen = true;
             ApplyInspector();
@@ -155,17 +208,23 @@ public sealed partial class SessionsView
         finally { dialogPane = null; }
     }
 
-    private void CloseInspector()
+    private void CloseInspector() => CloseInspector(focus: true);
+
+    /// <summary>Closes the inspector. With <paramref name="focus"/>, the keyboard goes to the terminal, or to the pill when there is none.</summary>
+    private void CloseInspector(bool focus)
     {
         inspectorOpen = false;
         ApplyInspector();
+        if (!focus) return;
         if (terminalFocused || Selected is { State: "running" }) FocusSurface();
+        else subagentsPill?.Focus(FocusState.Keyboard);
     }
 
     /// <summary>Shows the inspector in its own column when it is open and a session is selected; the terminal takes the rest.</summary>
     private void ApplyInspector()
     {
         Inspector.Visibility = inspectorOpen && Selected is not null ? Visibility.Visible : Visibility.Collapsed;
+        ApplyListWidth(); // the list gives up width to the inspector before the terminal does
     }
 
     // ---- the context meter ---------------------------------------------------------------------
@@ -176,14 +235,18 @@ public sealed partial class SessionsView
     private void AddContextFact(SessionView s)
     {
         if (s.ContextTokens is not { } tokens) return;
-        var window = ContextMeter.WindowFor(ContextMeter.LaunchedModel(s.Command), s.Model, Models.Load().Models, tokens);
+        var window = ContextMeter.WindowFor(ContextMeter.LaunchedModel(s.Command), s.Model, Models.LoadCached().Models, tokens);
         var panel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         panel.Children.Add(FactLabel("Context"));
         var text = new TextBlock { Text = ContextMeter.Describe(tokens, window), Style = Ui.Style("DeckCaptionStyle"), VerticalAlignment = VerticalAlignment.Center };
         panel.Children.Add(text);
         if (window is not { } size)
         {
-            ToolTipService.SetToolTip(panel, "The size of this session's context window isn't known, so only the count is shown.");
+            const string unknown = "The size of this session's context window isn't known, so only the count is shown.";
+            ToolTipService.SetToolTip(panel, unknown);
+            // The text block is what a screen reader reads, so the name and the explanation sit on it.
+            AutomationProperties.SetName(text, $"Context: {ContextMeter.Count(tokens)} tokens");
+            AutomationProperties.SetHelpText(text, unknown);
             Facts.Children.Add(panel);
             return;
         }
@@ -197,7 +260,7 @@ public sealed partial class SessionsView
             Width = percent == 0 ? 0 : Math.Max(3, 48 * percent / 100.0),
         });
         panel.Children.Add(bar);
-        AutomationProperties.SetName(panel, $"Context: {ContextMeter.Count(tokens)} of {ContextMeter.Count(size)} tokens, {percent} percent used");
+        AutomationProperties.SetName(text, $"Context: {ContextMeter.Count(tokens)} of {ContextMeter.Count(size)} tokens, {percent} percent used");
         var idle = !s.IsExternal && s.State == "running" && s.Status == "idle";
         if (ContextMeter.ShowCompact(percent, idle))
         {
@@ -260,7 +323,20 @@ public sealed partial class SessionsView
             grid.Children.Add(label);
             grid.Children.Add(count);
         }
-        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.SetAttachedFlyout(button, new Flyout { Content = grid });
+        var flyout = new Flyout { Content = grid };
+        tokensFlyoutOpen = false;
+        flyout.Opened += (_, _) => tokensFlyoutOpen = true;
+        flyout.Closed += (_, _) =>
+        {
+            tokensFlyoutOpen = false;
+            // A refresh that came while the breakdown was open is drawn now.
+            if (factsDirty && Selected is { } current)
+            {
+                factsDirty = false;
+                ShowFacts(current);
+            }
+        };
+        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.SetAttachedFlyout(button, flyout);
         button.Click += (_, _) => Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowAttachedFlyout(button);
         tokensButton = button;
         panel.Children.Add(button);

@@ -122,6 +122,30 @@ public class ModelsTests
     }
 
     [Fact]
+    public void The_cached_list_follows_the_file_and_is_reused_while_it_is_unchanged()
+    {
+        var file = Path.Combine(Box.DataDir, "models.json");
+        File.Delete(file);
+        try
+        {
+            Assert.Empty(Models.LoadCached().Models);
+            Assert.True(Models.Remember(AsJson(Real), "2.1.284 (Claude Code)"));
+            var first = Models.LoadCached();
+            Assert.Equal("2.1.284 (Claude Code)", first.ClaudeVersion);
+            Assert.Same(first, Models.LoadCached()); // not read again
+            Assert.True(Models.Remember(AsJson(Real), "2.1.285 (Claude Code)"));
+            File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddMinutes(1)); // a clock that has not ticked yet must not hide the change
+            Assert.Equal("2.1.285 (Claude Code)", Models.LoadCached().ClaudeVersion);
+            File.Delete(file);
+            Assert.Empty(Models.LoadCached().Models);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    [Fact]
     public void The_list_is_kept_with_the_Claude_Code_version_it_came_from()
     {
         var file = Path.Combine(Box.DataDir, "models.json");

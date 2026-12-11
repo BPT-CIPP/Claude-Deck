@@ -478,6 +478,7 @@ public sealed partial class SessionsView : UserControl
 
     private void ShowFacts(SessionView s)
     {
+        if (!FactsChanged(s)) return;
         Facts.Children.Clear();
         AddSubagentsFact(s);
         void Fact(string label, string? value, bool code = false, string? copy = null)
@@ -925,7 +926,7 @@ public sealed partial class SessionsView : UserControl
     private void ApplyListWidth()
     {
         var rail = state.RailCollapsed;
-        var room = ActualWidth > 0 ? ActualWidth - Splitter.Width - MinSessionWidth : double.MaxValue;
+        var room = ActualWidth > 0 ? ActualWidth - Splitter.Width - MinSessionWidth - (Inspector.Visibility == Visibility.Visible ? InspectorWidth : 0) : double.MaxValue;
         ListColumn.Width = new GridLength(rail ? RailWidth : Math.Max(MinListWidth, Math.Min(Math.Clamp(state.ListWidth, MinListWidth, MaxListWidth), room)));
         FilterRow.Visibility = Summary.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         NewLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;

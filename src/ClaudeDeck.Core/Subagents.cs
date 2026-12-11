@@ -28,7 +28,8 @@ public sealed record SubagentInfo(
 /// <param name="LastIsError">The last message is an API error.</param>
 /// <param name="EndedWithOutput">The last message is the structured output call a workflow subagent finishes with.</param>
 /// <param name="LastWriteMs">When its transcript was last written (ms).</param>
-public sealed record SubagentFacts(bool MetaFinished, string? Outcome, string? LastStopReason, bool LastIsError, bool EndedWithOutput, long LastWriteMs);
+/// <param name="OpenCall">The session's transcript holds this subagent's Agent call and no result or end notice for it yet.</param>
+public sealed record SubagentFacts(bool MetaFinished, string? Outcome, string? LastStopReason, bool LastIsError, bool EndedWithOutput, long LastWriteMs, bool OpenCall = false);
 
 /// <summary>The four states a subagent shows, and how each is decided.</summary>
 public static class SubagentStatus
@@ -40,15 +41,19 @@ public static class SubagentStatus
 
     /// <summary>
     /// What the session recorded wins (failed or stopped, then finished); then the transcript's own end
-    /// (an API error, the finished flag, a turn that ended, the structured output call); then how
-    /// recently it was written. A transcript that is quiet with no end is stopped, not running.
+    /// (an API error, the finished flag, a turn that ended, the structured output call). With no end,
+    /// a subagent can run only while its session runs: an Agent call the session has not heard back
+    /// from is running however long its transcript has been quiet (a long test run), and a subagent
+    /// with no call to go by is running while its transcript is fresh. Otherwise it is stopped.
     /// </summary>
-    public static string Decide(SubagentFacts f, long now)
+    public static string Decide(SubagentFacts f, long now, bool sessionRunning = true)
     {
         if (f.Outcome == Failed) return Failed;
         if (f.Outcome == Stopped) return Stopped;
         if (f.LastIsError) return Failed;
         if (f.Outcome == Finished || f.MetaFinished || f.LastStopReason == "end_turn" || f.EndedWithOutput) return Finished;
+        if (!sessionRunning) return Stopped;
+        if (f.OpenCall) return Running;
         return now - f.LastWriteMs <= RunningWindowMs ? Running : Stopped;
     }
 
@@ -121,8 +126,9 @@ public sealed class SubagentReader
     /// <summary>
     /// The session's subagents: running ones first, then the rest newest first. Empty when the session
     /// has none. Only the folder's own transcripts are listed (the nested <c>workflows</c> folders are not).
+    /// sessionRunning: whether the session's Claude Code is running; when it is not, nothing is running.
     /// </summary>
-    public IReadOnlyList<SubagentInfo> Read(string mainTranscript, long now)
+    public IReadOnlyList<SubagentInfo> Read(string mainTranscript, long now, bool sessionRunning = true)
     {
         string[] names;
         try { names = Directory.GetFiles(FolderFor(mainTranscript), "agent-*.jsonl"); } catch { return []; }
@@ -134,9 +140,15 @@ public sealed class SubagentReader
         foreach (var file in files)
         {
             if (Refresh(file) is not { } a) continue;
-            var outcome = a.ToolUseId is { } call && main?.Outcomes.TryGetValue(call, out var o) == true ? o : null;
+            string? outcome = null;
+            var openCall = false;
+            if (a.ToolUseId is { } call && main is not null)
+            {
+                if (main.Outcomes.TryGetValue(call, out var o)) outcome = o;
+                else openCall = main.AgentCalls.Contains(call);
+            }
             var written = a.Modified == 0 ? now : (a.Modified - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
-            var status = SubagentStatus.Decide(new SubagentFacts(a.MetaFinished, outcome, a.LastStopReason, a.LastIsError, a.EndedWithOutput, written), now);
+            var status = SubagentStatus.Decide(new SubagentFacts(a.MetaFinished, outcome, a.LastStopReason, a.LastIsError, a.EndedWithOutput, written, openCall), now, sessionRunning);
             var total = new Tokens();
             foreach (var usage in a.UsageById.Values) total.Add(usage);
             var id = AgentFile.Match(Path.GetFileName(file)).Groups[1].Value;

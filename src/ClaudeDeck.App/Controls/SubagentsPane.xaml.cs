@@ -16,6 +16,9 @@ public sealed class SubagentItem(SubagentInfo info, long now) : INotifyPropertyC
     public string Lamp => SubagentStatus.Lamp(Info.Status);
     public string Description => Info.Description;
 
+    /// <summary>What a screen reader says for the row: the description, then type, size, time and status.</summary>
+    public string Narration => $"{Info.Description}, {SubLine}";
+
     /// <summary>Agent type, tokens, how long, and the status in words (the lamp is never the only sign).</summary>
     public string SubLine
     {
@@ -49,6 +52,7 @@ public sealed partial class SubagentsPane : UserControl
     private string? openId;
     private string? openStamp;
     private int reading;
+    private bool loading;
 
     /// <summary>Whether the pane has its own Close button (a dialog has one of its own).</summary>
     public bool ShowCloseButton
@@ -70,6 +74,7 @@ public sealed partial class SubagentsPane : UserControl
     /// <summary>Takes the latest list (and the time it is measured at). A subagent that is open reloads when its transcript has grown.</summary>
     public void SetAgents(IReadOnlyList<SubagentInfo> latest, long now)
     {
+        loading = false;
         agents = latest;
         for (var i = items.Count - 1; i >= 0; i--)
         {
@@ -99,6 +104,15 @@ public sealed partial class SubagentsPane : UserControl
         return -1;
     }
 
+    /// <summary>Another session is shown and its subagents have not been read yet: the pane says it is loading until <see cref="SetAgents"/> gives the list.</summary>
+    public void BeginLoading()
+    {
+        items.Clear();
+        agents = [];
+        loading = true;
+        ShowList();
+    }
+
     /// <summary>Back to the list (a different session was picked, say).</summary>
     public void ShowList()
     {
@@ -113,8 +127,9 @@ public sealed partial class SubagentsPane : UserControl
         var info = detail ? agents.First(a => a.AgentId == openId) : null;
         BackButton.Visibility = DetailLine.Visibility = Detail.Visibility = detail ? Visibility.Visible : Visibility.Collapsed;
         List.Visibility = !detail && agents.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        EmptyText.Visibility = !detail && agents.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Title.Text = info is null ? $"Subagents ({agents.Count})" : info.Description;
+        LoadingPanel.Visibility = !detail && agents.Count == 0 && loading ? Visibility.Visible : Visibility.Collapsed;
+        EmptyText.Visibility = !detail && agents.Count == 0 && !loading ? Visibility.Visible : Visibility.Collapsed;
+        Title.Text = info is null ? (loading ? "Subagents" : $"Subagents ({agents.Count})") : info.Description;
         if (info is not null)
         {
             var parts = new List<string> { info.AgentType };
@@ -138,6 +153,11 @@ public sealed partial class SubagentsPane : UserControl
         Detail.Reset();
         Refresh();
         _ = LoadDetail(reset: true);
+        // The row that had focus is hidden now; the keyboard moves to Back.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (IsLoaded) BackButton.Focus(FocusState.Keyboard);
+        });
     }
 
     /// <summary>Reads the open subagent's last messages off the UI thread; skipped while its file is unchanged.</summary>
@@ -162,8 +182,9 @@ public sealed partial class SubagentsPane : UserControl
             if (openId != id) return; // another was opened, or the list was shown again
             openStamp = stamp;
             Detail.SetLoading(false);
-            Detail.SetItems(read);
-            Detail.ScrollToEnd();
+            // The first read starts at the newest message. A refresh keeps the reader's place (or follows the end when the reader is there).
+            Detail.SetItems(read, keepPosition: !reset);
+            if (reset) Detail.ScrollToEnd();
         }
         finally
         {
@@ -180,8 +201,17 @@ public sealed partial class SubagentsPane : UserControl
 
     private void OnBack(object sender, RoutedEventArgs e)
     {
+        var id = openId;
         ShowList();
         Detail.Reset();
+        // Back is hidden now; focus returns to the row that was open.
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!IsLoaded) return;
+            var item = items.FirstOrDefault(i => i.Info.AgentId == id) ?? items.FirstOrDefault();
+            if (item is not null && List.ContainerFromItem(item) is Control row && row.Focus(FocusState.Keyboard)) return;
+            List.Focus(FocusState.Keyboard);
+        });
     }
 
     private void OnClose(object sender, RoutedEventArgs e) => CloseRequested?.Invoke();

@@ -196,7 +196,41 @@ public class SubagentsTests
         Assert.Equal("finished", by["bg"]);
         Assert.Equal("failed", by["bgfail"]);
         Assert.Equal("stopped", by["bgkilled"]);
-        Assert.Equal("stopped", by["launch"]); // only the launch notice so far, and quiet: nothing says it ended
+        Assert.Equal("running", by["launch"]); // only the launch notice so far: the call is still open and the session runs
+        // The same files in a session whose Claude Code has exited: nothing runs.
+        var ended = new SubagentReader().Read(s.Main, Now, sessionRunning: false).ToDictionary(a => a.AgentId, a => a.Status);
+        Assert.Equal("stopped", ended["launch"]);
+        Assert.Equal("finished", ended["fg"]);
+    }
+
+    [Fact]
+    public void A_quiet_subagent_with_an_open_call_is_running_and_nothing_runs_in_an_ended_session()
+    {
+        SubagentFacts Facts(bool open, long age, string? stop = "tool_use", string? outcome = null) =>
+            new(false, outcome, stop, false, false, Now - age, open);
+        // A long test run: nothing written for ten minutes, the call still open.
+        Assert.Equal("running", SubagentStatus.Decide(Facts(open: true, age: 600_000), Now, sessionRunning: true));
+        // No call to go by: the quiet window decides.
+        Assert.Equal("stopped", SubagentStatus.Decide(Facts(open: false, age: 600_000), Now, sessionRunning: true));
+        Assert.Equal("running", SubagentStatus.Decide(Facts(open: false, age: 5000), Now, sessionRunning: true));
+        // Claude Code has exited: even a fresh write or an open call shows stopped.
+        Assert.Equal("stopped", SubagentStatus.Decide(Facts(open: false, age: 5000), Now, sessionRunning: false));
+        Assert.Equal("stopped", SubagentStatus.Decide(Facts(open: true, age: 5000), Now, sessionRunning: false));
+        // Its own end and the session's record still win.
+        Assert.Equal("finished", SubagentStatus.Decide(Facts(open: true, age: 600_000, stop: "end_turn"), Now, sessionRunning: true));
+        Assert.Equal("failed", SubagentStatus.Decide(Facts(open: true, age: 5000, outcome: "failed"), Now, sessionRunning: true));
+    }
+
+    [Fact]
+    public void The_reader_marks_a_quiet_subagent_with_an_open_agent_call_as_running_only_while_the_session_runs()
+    {
+        var s = new Session();
+        var file = s.Agent("slow", Meta("Run the tests", "toolu_slow"), Prompt("go", Now - 900_000), Reply("m1", Now - 800_000, "tool_use", 1, 1, [Call("t")]));
+        File.SetLastWriteTimeUtc(file, DateTimeOffset.FromUnixTimeMilliseconds(Now - 800_000).UtcDateTime);
+        s.WriteMain(JsonNode.Parse(JsonSerializer.Serialize(new { type = "assistant", message = new { content = new object[] { new { type = "tool_use", id = "toolu_slow", name = "Agent", input = new { } } } } }))!.AsObject());
+
+        Assert.Equal("running", Assert.Single(new SubagentReader().Read(s.Main, Now, sessionRunning: true)).Status);
+        Assert.Equal("stopped", Assert.Single(new SubagentReader().Read(s.Main, Now, sessionRunning: false)).Status);
     }
 
     [Fact]

@@ -859,8 +859,11 @@ record with `isApiErrorMessage: true`. 130 workflow subagents (`agentType: workf
 ⚠️ Claude Deck therefore calls a subagent finished when the session recorded a result or `completed`,
 `finished` is set, the last message ended its turn or is a `StructuredOutput` call; failed on a failed
 notice, an error result or an API-error last message; stopped on `killed` / `stopped`; running when none of
-those holds and the transcript was written in the last 90 s; otherwise stopped. The 90 s window and the
-reading of `StructuredOutput` are inferred. Subagents in `workflows/` folders are not listed (the token
+those holds and (the session's Claude Code is running) and either the session's transcript holds the Agent call
+with no result or notice for it yet, or (no call to go by) the transcript was written in the last 90 s;
+otherwise stopped. A session whose Claude Code has exited has nothing running. A foreground subagent in a
+long tool call writes nothing for minutes, which is why the open call decides before the 90 s window does.
+The 90 s window, the open-call rule and the reading of `StructuredOutput` are inferred (Claude Code 2.1.341). Subagents in `workflows/` folders are not listed (the token
 totals leave them out too).
 
 ✅ A context window isn't written anywhere in a transcript: the model on `assistant` records is the
