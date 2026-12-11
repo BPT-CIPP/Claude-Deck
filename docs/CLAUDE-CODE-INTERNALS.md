@@ -464,6 +464,18 @@ src/pty-host.ps1), checked against 2.1.303:
   path out. The one-time modes (`CSI ? 1049 h` alternate screen, `?2004`, `?1004`, mouse, `?25`) are
   tracked as output passes and sent to the viewer after its reset, because they sit in the dropped
   front too (`TerminalModes`).
+- ✅ **Line break from the keyboard** (2.1.341, 2026-12-11, the real `claude.exe`
+  in the window's pseudo-console, keys sent as the page's own browser key events by
+  `tools/smoke-app.ps1 -Keys`, no prompt submitted, pictures of the prompt box):
+  - **Shift+Enter** reaches the console as a plain Enter (`0d`) from xterm.js, so it submitted. A line
+    feed (`0a`, what Ctrl+J makes) typed between "topline" and "bottomline" leaves a prompt box of two
+    lines, `topline` above `bottomline`, nothing sent. `ESC CR` (Alt+Enter) did the same. Claude Deck
+    sends the line feed for Shift+Enter. Claude Code's docs name Ctrl+J (`chat:newline`, "works in any
+    terminal without configuration") and `\` then Enter as the two ways that need no setup, and list
+    Shift+Enter as native only in terminals that report it (iTerm2, WezTerm, Ghostty, Kitty, Warp,
+    Windows Terminal 1.25 or later; others run `/terminal-setup`, which writes a binding into that
+    terminal's own configuration). In this window Shift+Enter arrived as `0d`, so no extended-key
+    reporting is in use, and the line feed is the way in.
 - ⚠️ A probe started from inside another Claude Code session inherits its `CLAUDE_*` variables and
   `AI_AGENT`, and Claude Code then draws no colors at all in the pseudo-console. Claude Deck itself
   removes only `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`; a Deck started from a Claude Code session

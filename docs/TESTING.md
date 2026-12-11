@@ -66,6 +66,16 @@ session, shows it and then the first again, as clicking away and back does; `-Cl
 stand-in for `claude.exe` in the pane, such as `test/fixtures/redraw-claude.js`, which draws the
 prompt's rules and footer once and then writes far more than the 512 KB kept.
 
+`-Keys "<steps>"` types into the pane through the browser's own key events (the DevTools protocol's
+`Input.dispatchKeyEvent`, so the page's handlers and the browser's default paste run as for a physical
+key), then the picture shows the result. Steps are separated by `|`: `type:abc`, `key:shift+enter`,
+`key:ctrl+v`, `clip:text` and `clipimage:file.png` (put on the clipboard; its text is put back at the
+end, after a pause for Claude Code's own image read), `raw:\e\r` (bytes straight to the session) and
+`wait:ms`. `-After <seconds>` waits longer before the pictures. With `-Claude test/fixtures/keys-claude.js`
+the pane lists the bytes each key sent, which is how Ctrl+V's `16` and Shift+Enter's `0d` were seen; with
+the real `claude.exe` and `-Folder` a folder it already trusts, the prompt box shows what Claude Code made
+of them. No prompt is submitted. Only unattended capture runs read the steps.
+
 ## Probing Claude Code directly
 
 To check how Claude Code behaves (a new message, field or file) without any cost, run it against the

@@ -8,6 +8,11 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
 
 ## [Unreleased]
 
+### Added
+- **Shift+Enter adds a line break** to a session's prompt, with nothing to set up. It sends a line
+  feed, which Claude Code takes as a new line in any terminal (Ctrl+J). It's in the shortcuts
+  list (?) and the README.
+
 ### Changed
 - **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
   on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting and

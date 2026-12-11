@@ -65,12 +65,20 @@
   }
 
   // Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as terminals have them (Ctrl+C and Ctrl+V are
-  // Claude Code's); the window's own keys pass Claude Code by; everything else is Claude Code's.
+  // Claude Code's); Shift+Enter is a line break; the window's own keys pass Claude Code by;
+  // everything else is Claude Code's.
   xterm.attachCustomKeyEventHandler((e) => {
     // The window's own keys are taken by the listener on the window, before they get here.
     if (deckKey(e)) return false;
     if (e.type !== 'keydown') return true;
     const key = e.key.toLowerCase();
+    // Shift+Enter would be a plain Enter, which sends the message. Claude Code takes a line feed
+    // (the byte Ctrl+J makes) as a line break in every terminal, with no setup.
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && key === 'enter') {
+      e.preventDefault();
+      post({ t: 'input', d: '\n' });
+      return false;
+    }
     if (e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey && key === 'c') {
       e.preventDefault();
       const text = xterm.getSelection();

@@ -142,6 +142,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
                     if (look is not null) Send((JsonObject)look.DeepClone());
                     Attach();
                     if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP"))) _ = DropForCapture();
+                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_KEYS"))) _ = KeysForCapture();
                     break;
                 case "drop":
                     _ = AttachDropped(message["names"]?.AsArray().Select(n => n?.GetValue<string>() ?? "").ToList() ?? [], extras);
@@ -237,6 +238,98 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
             await core.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent", Event("drop"));
         }
         catch (Exception ex) { Log.Write($"Capture drop: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// For tools\smoke-app.ps1 -Keys (an unattended capture run only): types into the pane through the
+    /// browser's own key events (the DevTools protocol's Input.dispatchKeyEvent), so a key goes through
+    /// the page's handlers and the browser's default actions (a paste) as a physical key does. Steps are
+    /// separated by "|": <c>type:abc</c>, <c>key:shift+enter</c> (also ctrl+v, alt+v, ctrl+shift+v),
+    /// <c>clip:text</c> (puts text on the clipboard), <c>clipimage:file.png</c> (an image), <c>raw:\e[Z</c> (bytes straight to the session,
+    /// with \e \r \n \x16), <c>wait:ms</c>. The clipboard's text is put back at the end.
+    /// </summary>
+    private async Task KeysForCapture()
+    {
+        string? saved = null;
+        var touchedClipboard = false;
+        try
+        {
+            var steps = (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_KEYS") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
+            await Task.Delay(TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_KEYS_AFTER"), out var wait) ? wait : 8));
+            var core = web.CoreWebView2!;
+            FocusTerminal();
+            await Task.Delay(500);
+            async Task Dispatch(string type, string key, string code, int vk, int modifiers, string? text)
+            {
+                var e = new JsonObject { ["type"] = type, ["key"] = key, ["code"] = code, ["windowsVirtualKeyCode"] = vk, ["modifiers"] = modifiers };
+                if (text is not null) { e["text"] = text; e["unmodifiedText"] = text; }
+                await core.CallDevToolsProtocolMethodAsync("Input.dispatchKeyEvent", e.ToJsonString());
+            }
+            foreach (var step in steps)
+            {
+                var colon = step.IndexOf(':');
+                var verb = colon < 0 ? step : step[..colon];
+                var arg = colon < 0 ? "" : step[(colon + 1)..];
+                switch (verb)
+                {
+                    case "wait":
+                        await Task.Delay(int.TryParse(arg, out var ms) ? ms : 500);
+                        break;
+                    case "clip":
+                        if (!touchedClipboard)
+                        {
+                            var now = Clipboard.GetContent();
+                            if (now.Contains(StandardDataFormats.Text)) saved = await now.GetTextAsync();
+                            touchedClipboard = true;
+                        }
+                        Deck.Copy(arg);
+                        break;
+                    case "clipimage":
+                    {
+                        if (!touchedClipboard)
+                        {
+                            var now = Clipboard.GetContent();
+                            if (now.Contains(StandardDataFormats.Text)) saved = await now.GetTextAsync();
+                            touchedClipboard = true;
+                        }
+                        var package = new DataPackage();
+                        package.SetBitmap(Windows.Storage.Streams.RandomAccessStreamReference.CreateFromFile(await Windows.Storage.StorageFile.GetFileFromPathAsync(arg)));
+                        Clipboard.SetContent(package);
+                        break;
+                    }
+                    case "raw":
+                        if (shownId is not null) terms.Write(shownId, arg.Replace("\\x16", "\u0016").Replace("\\e", "\u001b").Replace("\\r", "\r").Replace("\\n", "\n"));
+                        break;
+                    case "type":
+                        foreach (var ch in arg)
+                        {
+                            await Dispatch("keyDown", ch.ToString(), char.IsLetter(ch) ? "Key" + char.ToUpperInvariant(ch) : "", char.ToUpperInvariant(ch), 0, ch.ToString());
+                            await Dispatch("keyUp", ch.ToString(), char.IsLetter(ch) ? "Key" + char.ToUpperInvariant(ch) : "", char.ToUpperInvariant(ch), 0, null);
+                        }
+                        break;
+                    case "key":
+                    {
+                        var parts = arg.ToLowerInvariant().Split('+');
+                        var modifiers = (parts.Contains("alt") ? 1 : 0) | (parts.Contains("ctrl") ? 2 : 0) | (parts.Contains("shift") ? 8 : 0);
+                        var name = parts[^1];
+                        var (key, code, vk) = name == "enter" ? ("Enter", "Enter", 13) : (name, "Key" + name.ToUpperInvariant(), (int)char.ToUpperInvariant(name[0]));
+                        // A key with Ctrl or Alt held makes no character; Enter makes a carriage return.
+                        var text = name == "enter" ? "\r" : null;
+                        await Dispatch(text is null ? "rawKeyDown" : "keyDown", key, code, vk, modifiers, text);
+                        await Dispatch("keyUp", key, code, vk, modifiers, null);
+                        break;
+                    }
+                }
+                await Task.Delay(300);
+            }
+        }
+        catch (Exception ex) { Log.Write($"Capture keys: {ex.Message}"); }
+        finally
+        {
+            // Claude Code reads an image off the clipboard a moment after the key, so the text goes back later.
+            if (touchedClipboard) await Task.Delay(8000);
+            if (touchedClipboard && saved is not null) try { Deck.Copy(saved); } catch (Exception ex) { Log.Write($"Capture keys: clipboard not restored: {ex.Message}"); }
+        }
     }
 
     private async Task Paste()
