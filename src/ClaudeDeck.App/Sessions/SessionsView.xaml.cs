@@ -9,9 +9,6 @@ using Windows.System;
 
 namespace ClaudeDeck.App.Sessions;
 
-/// <summary>One line of a conversation read from its transcript, for a session with no screen to show.</summary>
-public sealed record TranscriptLine(string Label, string Body, FontFamily Font, double Size);
-
 /// <summary>
 /// The Sessions view: the list of sessions by lane, and the selected one in full. A session of
 /// Claude Deck's own shows Claude Code's interface in the terminal pane; one started elsewhere,
@@ -65,6 +62,7 @@ public sealed partial class SessionsView : UserControl
         terminal = new TerminalPane(Deck.Terminals);
         TerminalHost.Child = terminal;
         terminal.Shortcut += key => Shortcut?.Invoke(key);
+        terminal.Notice += (message, action, run) => Notice?.Invoke(message, action, run);
         // The person typing in the terminal takes over from whatever dialog a menu command opened.
         terminal.UserInput += id => pickerOpen.Remove(id);
         terminal.TerminalFocusChanged += focused =>
@@ -354,7 +352,11 @@ public sealed partial class SessionsView : UserControl
         Transcript.Visibility = screen ? Visibility.Collapsed : Visibility.Visible;
         terminal.Show(screen ? s.Id : null);
         if (!screen) ShowTranscript(s);
-        else transcriptShown = null;
+        else if (transcriptShown is not null)
+        {
+            transcriptShown = transcriptSession = null;
+            Transcript.Reset();
+        }
 
         var (message, severity) = s switch
         {
@@ -501,31 +503,6 @@ public sealed partial class SessionsView : UserControl
         Fact("Cost", s.CostUSD is { } cost ? $"${cost:0.00}" : null);
         Fact("Tokens", s.Tokens is { Total: > 0 } tokens ? Deck.Count(tokens.Total) : null);
         Fact("Prompts", s.UserTurns > 0 ? s.UserTurns.ToString() : null);
-    }
-
-    private async void ShowTranscript(SessionView s)
-    {
-        var key = $"{s.Id}:{s.TranscriptStamp}";
-        if (transcriptShown == key) return;
-        transcriptShown = key;
-        var file = s.SessionId is null ? null : Deck.History.FileFor(s.SessionId);
-        List<TranscriptItem> items = [];
-        if (file is not null)
-        {
-            try { items = await Task.Run(() => History.ReadTranscript(file, 150)); } catch (IOException) { /* being written; the next change reads it */ }
-        }
-        if (transcriptShown != key) return; // another session was picked meanwhile
-        var text = (FontFamily)Application.Current.Resources["DeckTextFontFamily"];
-        var mono = (FontFamily)Application.Current.Resources["DeckCodeFontFamily"];
-        Transcript.ItemsSource = items.Count == 0
-            ? [new TranscriptLine("", "No conversation to show yet.", text, 14)]
-            : items.Select(item => item.Kind switch
-            {
-                "user" => new TranscriptLine("You", item.Text + (item.Images > 0 ? $"  [{item.Images} image{(item.Images == 1 ? "" : "s")}]" : ""), text, 14),
-                "assistant" => new TranscriptLine("Claude", item.Text ?? "", text, 14),
-                _ => new TranscriptLine(item.Name ?? "Tool", item.Detail ?? "", mono, 12),
-            }).ToList();
-        if (items.Count > 0) Transcript.ScrollIntoView(((List<TranscriptLine>)Transcript.ItemsSource)[^1]);
     }
 
     /// <summary>Into the selected session: Claude Code's keyboard when it has a screen, its main button otherwise.</summary>
@@ -731,6 +708,7 @@ public sealed partial class SessionsView : UserControl
         Item("Copy session ID", () => Deck.Copy(s.SessionId!), s.SessionId is not null);
         items.Add(new MenuFlyoutSeparator());
         AddClaudeCodeItems(items, s);
+        AddConversationItems(items, s);
         var ended = sessions.Count(x => !x.IsExternal && x.State != "running");
         if (ended > 0)
         {
@@ -756,12 +734,12 @@ public sealed partial class SessionsView : UserControl
     private readonly HashSet<string> pickerOpen = [];
 
     /// <summary>The commands that open a dialog (or a picker, without an argument) in Claude Code.</summary>
-    private static readonly string[] PickerCommands = ["/plugin", "/mcp", "/config", "/model", "/effort"];
+    private static readonly string[] PickerCommands = ["/plugin", "/mcp", "/config", "/model", "/effort", "/rewind"];
 
     /// <summary>A model id that is safe to type after "/model ": letters, digits and . _ : / - [ ] only.</summary>
     private static readonly System.Text.RegularExpressions.Regex SafeModelId = new(@"^[A-Za-z0-9][A-Za-z0-9._:/\-\[\]]*$");
 
-    /// <summary>The Model, Effort, Plugins, MCP servers and Config items. Each types a slash command into the session's Claude Code.</summary>
+    /// <summary>The Model, Effort, Plugins, MCP servers, Config and Rewind items. Each types a slash command into the session's Claude Code.</summary>
     private void AddClaudeCodeItems(IList<MenuFlyoutItemBase> items, SessionView s)
     {
         var why = ClaudeCodeBlock(s);
@@ -792,6 +770,7 @@ public sealed partial class SessionsView : UserControl
         items.Add(Ui.MenuItem("Plugins...", () => SendToClaude(s, "/plugin"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("MCP servers...", () => SendToClaude(s, "/mcp"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("Config...", () => SendToClaude(s, "/config"), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("Rewind...", () => SendToClaude(s, "/rewind"), ok, whyDisabled: why));
     }
 
     /// <summary>

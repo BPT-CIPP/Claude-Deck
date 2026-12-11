@@ -793,12 +793,19 @@ conversation. Probed: the fork's prompts were the ones before the chosen message
 
 - Forms: `/model [model]` (an alias or a model id; with no argument it opens the picker),
   `/effort [low|medium|high|xhigh|max|auto]` (no argument opens the picker), `/mcp`, `/plugin`,
-  `/config`.
+  `/config`, `/rewind`. ✅ `/rewind` is named in the strings of the installed `claude.exe` 2.1.341
+  ("Snapshot files before edits so /rewind can restore them", "/rewind, esc twice"); that it opens the
+  same checkpoint menu as Esc Esc is ⚠️ inferred from the documentation and was not probed live.
 - A command sent while Claude is responding is queued until the turn ends.
 - Ctrl+C with nothing running clears the prompt input, and Up brings the cleared draft back (2.1.288
   and later). A second press exits Claude Code.
 - Esc Esc on an empty prompt opens the rewind menu. Ctrl+S stashes the prompt, and on an empty prompt
   restores an old stash.
+
+⚠️ **Dropped files**: their paths are typed as a bracketed paste (`ESC [ 200 ~`
+`"<path>" "<path>" ` `ESC [ 201 ~`, no Enter), the paste Claude Code asks for with `?2004h`. Seen arriving
+byte for byte at a stand-in console program, not at `claude.exe`: whether Claude Code 2.1.341 turns a pasted
+image path into an attachment was not probed.
 
 Claude Deck types these only from the session's Claude Code menu items (More menu and row menu), for
 its own running sessions that are idle: one Ctrl+C, then about 150 ms later the command and Enter

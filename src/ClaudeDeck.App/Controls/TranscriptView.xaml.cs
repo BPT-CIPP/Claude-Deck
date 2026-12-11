@@ -60,17 +60,40 @@ public sealed partial class TranscriptView : UserControl
     }
 
     // ---- what the page gives it ----------------------------------------------------------------
-    /// <summary>Shows the conversation from its start. With no items it says so.</summary>
-    public void SetItems(IReadOnlyList<TranscriptItem> items)
+    /// <summary>Where the conversation is scrolled to when new items are set.</summary>
+    public enum Start
     {
+        /// <summary>The first message.</summary>
+        Top,
+        /// <summary>The newest message.</summary>
+        End,
+        /// <summary>Where it was (a conversation read again as it grows); at the end it stays at the end.</summary>
+        Keep,
+    }
+
+    /// <summary>Shows the conversation, from its start unless <paramref name="start"/> says otherwise. With no items it says so.</summary>
+    public void SetItems(IReadOnlyList<TranscriptItem> items, Start start = Start.Top)
+    {
+        var offset = Scroller.VerticalOffset;
+        var atEnd = Scroller.ScrollableHeight - offset < 8;
         doc = new TranscriptDoc(items);
         loading = false;
         Turns.ItemsSource = doc.Entries;
-        Scroller.ChangeView(null, 0, null, disableAnimation: true);
         Show();
+        if (start == Start.Top) Scroller.ChangeView(null, 0, null, disableAnimation: true);
+        else if (start == Start.End || atEnd) ScrollToEnd();
+        else Scroller.ChangeView(null, offset, null, disableAnimation: true);
         // The find strip stays open across conversations, and looks again in the new one.
         if (FindStrip.Visibility == Visibility.Visible) Search(immediate: true);
         else Clear();
+    }
+
+    private void ScrollToEnd()
+    {
+        Scroller.UpdateLayout();
+        Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+        // The height of a long conversation settles as its messages are measured: once more after that.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true));
     }
 
     /// <summary>A reading in progress: the conversation is hidden behind a progress ring.</summary>

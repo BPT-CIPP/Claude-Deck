@@ -216,17 +216,7 @@
 
             <Grid x:Name="Surface" Grid.Row="5">
                 <Border x:Name="TerminalHost" />
-                <ListView x:Name="Transcript" SelectionMode="None" Visibility="Collapsed" Padding="16,8,16,16" AutomationProperties.Name="Conversation">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:TranscriptLine">
-                            <StackPanel Spacing="2" Margin="0,6,0,6">
-                                <TextBlock Text="{x:Bind Label}" Style="{StaticResource DeckLaneHeaderStyle}" />
-                                <TextBlock Text="{x:Bind Body}" FontFamily="{x:Bind Font}" FontSize="{x:Bind Size}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                           Foreground="{ThemeResource DeckTextPrimaryBrush}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                <c:TranscriptView x:Name="Transcript" Visibility="Collapsed" />
                 <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="460">
                     <TextBlock x:Name="EmptyTitle" Text="No active sessions" Style="{StaticResource DeckSectionTitleStyle}" HorizontalAlignment="Center" />
                     <TextBlock x:Name="EmptyText" Style="{StaticResource DeckBodyStyle}" TextWrapping="Wrap" HorizontalTextAlignment="Center"
