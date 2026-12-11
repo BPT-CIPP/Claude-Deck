@@ -71,7 +71,7 @@ prompt's rules and footer once and then writes far more than the 512 KB kept.
 key), then the picture shows the result. Steps are separated by `|`: `type:abc`, `key:shift+enter`,
 `key:ctrl+v`, `clip:text` and `clipimage:file.png` (put on the clipboard; its text is put back at the
 end, after a pause for Claude Code's own image read), `raw:\e\r` (bytes straight to the session) and
-`wait:ms`. `-After <seconds>` waits longer before the pictures. With `-Claude test/fixtures/keys-claude.js`
+`wait:ms`. The steps start 8 seconds after the pane is ready; `-After <seconds>` waits longer before the pictures. With `-Claude test/fixtures/keys-claude.js`
 the pane lists the bytes each key sent, which is how Ctrl+V's `16` and Shift+Enter's `0d` were seen; with
 the real `claude.exe` and `-Folder` a folder it already trusts, the prompt box shows what Claude Code made
 of them. No prompt is submitted. Only unattended capture runs read the steps.

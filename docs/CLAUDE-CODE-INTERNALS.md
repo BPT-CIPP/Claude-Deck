@@ -475,7 +475,17 @@ src/pty-host.ps1), checked against 2.1.303:
     Shift+Enter as native only in terminals that report it (iTerm2, WezTerm, Ghostty, Kitty, Warp,
     Windows Terminal 1.25 or later; others run `/terminal-setup`, which writes a binding into that
     terminal's own configuration). In this window Shift+Enter arrived as `0d`, so no extended-key
-    reporting is in use, and the line feed is the way in.
+    reporting is in use, and the line feed is the way in. That result is for the prompt box.
+  - **Shift+Enter in other states** (2.1.341, 2026-12-11, a fresh `CLAUDE_CONFIG_DIR`, so Claude
+    Code's first-run screens were on show; same harness, nothing submitted, nothing signed in):
+    - ✅ In a select menu (the first-run "Choose the text style" list, one item moved down with
+      `ESC [ B`): Enter (`0d`) confirmed the item and the next screen ("Select login method") came up;
+      Shift+Enter (the line feed) left the menu where it was, with that item still highlighted. Since
+      the page sends the line feed, Shift+Enter in a menu confirms nothing (it confirmed, as Enter,
+      before); Enter still does.
+    - ⚠️ A permission prompt (a select menu of the same kind, so probably the same) and Ctrl+R history
+      search were not probed: a permission prompt needs the model to ask for a tool, and in
+      history search a key that accepts a match can send it as a prompt, which a probe here must not do.
   - **Ctrl+V** reached the console as the single byte `16` (xterm.js turns Ctrl+V into it and cancels
     the browser's paste), and a text paste never came: only Ctrl+Shift+V (the page's own handler)
     pasted, and Alt+V arrived as `ESC v`. Claude Code's keybinding table: `chat:imagePaste` is Ctrl+V

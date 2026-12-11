@@ -6,7 +6,14 @@ namespace ClaudeDeck;
 /// <summary>Everything a Windows shortcut (.lnk) to Claude Deck is made of.</summary>
 public sealed record ShortcutSpec(string Path, string Target, string WorkingDirectory, string IconPath, int IconIndex, string Description);
 
-public enum ShortcutResult { Created, AlreadyThere }
+public enum ShortcutResult { Created, AlreadyThere, PointsElsewhere }
+
+/// <summary>
+/// What <see cref="DeckShortcuts.Create"/> did. For <see cref="ShortcutResult.PointsElsewhere"/>,
+/// <paramref name="OtherTarget"/> is where the shortcut already on the desktop points (null when Windows could
+/// not read it as a shortcut) and <paramref name="OtherTargetMissing"/> says that place no longer exists.
+/// </summary>
+public sealed record ShortcutOutcome(ShortcutResult Result, string? OtherTarget = null, bool OtherTargetMissing = false);
 
 /// <summary>
 /// The "Claude Deck" shortcut the installer (Start-ClaudeDeckApp.ps1) puts on the desktop and in the Start menu,
@@ -31,22 +38,39 @@ public static class DeckShortcuts
     }
 
     /// <summary>
-    /// Makes the shortcut, unless a file is already at its path (the installer's own, or one made before):
-    /// that is left as it is.
+    /// Makes the shortcut. A shortcut already at its path is read: one that points at this program is left as it
+    /// is (<see cref="ShortcutResult.AlreadyThere"/>); one that points elsewhere (an install that moved, another
+    /// copy of Claude Deck, a file of that name that is not a shortcut) is reported as
+    /// <see cref="ShortcutResult.PointsElsewhere"/> and left alone, unless <paramref name="replace"/> is set.
     /// </summary>
-    public static ShortcutResult Create(ShortcutSpec spec)
+    public static ShortcutOutcome Create(ShortcutSpec spec, bool replace = false)
     {
-        if (File.Exists(spec.Path)) return ShortcutResult.AlreadyThere;
+        if (File.Exists(spec.Path) && !replace)
+        {
+            string? existing = null;
+            try { existing = ShellLink.Read(spec.Path).Target; }
+            catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidCastException or ArgumentException) { /* not a shortcut Windows can read */ }
+            if (string.IsNullOrEmpty(existing)) return new ShortcutOutcome(ShortcutResult.PointsElsewhere);
+            return SameFile(existing, spec.Target)
+                ? new ShortcutOutcome(ShortcutResult.AlreadyThere)
+                : new ShortcutOutcome(ShortcutResult.PointsElsewhere, existing, !File.Exists(existing));
+        }
         if (!File.Exists(spec.Target)) throw new UserError($"Claude Deck's program was not found at {spec.Target}, so there is nothing for a shortcut to start.");
         try
         {
             ShellLink.Write(spec);
         }
-        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is COMException or IOException or UnauthorizedAccessException or InvalidCastException or ArgumentException)
         {
             throw new UserError($"Windows did not let Claude Deck make the shortcut: {ex.Message}");
         }
-        return ShortcutResult.Created;
+        return new ShortcutOutcome(ShortcutResult.Created);
+    }
+
+    private static bool SameFile(string a, string b)
+    {
+        try { return string.Equals(System.IO.Path.GetFullPath(a), System.IO.Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
     }
 
     /// <summary>Windows' own switch for taskbar pinning, as Microsoft describes it: some Windows builds let only apps with an unlock token from Microsoft pin, and say so in this registry value.</summary>
@@ -66,27 +90,35 @@ internal static class ShellLink
     public static void Write(ShortcutSpec spec)
     {
         var link = (IShellLinkW)new ShellLinkObject();
-        link.SetPath(spec.Target);
-        link.SetWorkingDirectory(spec.WorkingDirectory);
-        link.SetIconLocation(spec.IconPath, spec.IconIndex);
-        link.SetDescription(spec.Description);
-        ((IPersistFile)link).Save(spec.Path, true);
+        try
+        {
+            link.SetPath(spec.Target);
+            link.SetWorkingDirectory(spec.WorkingDirectory);
+            link.SetIconLocation(spec.IconPath, spec.IconIndex);
+            link.SetDescription(spec.Description);
+            ((IPersistFile)link).Save(spec.Path, true);
+        }
+        finally { Marshal.FinalReleaseComObject(link); }
     }
 
     /// <summary>What a shortcut on disk holds (for checking one that was written).</summary>
     public static ShortcutSpec Read(string path)
     {
         var link = (IShellLinkW)new ShellLinkObject();
-        ((IPersistFile)link).Load(path, 0);
-        var target = new StringBuilder(1024);
-        var folder = new StringBuilder(1024);
-        var icon = new StringBuilder(1024);
-        var description = new StringBuilder(1024);
-        link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
-        link.GetWorkingDirectory(folder, folder.Capacity);
-        link.GetIconLocation(icon, icon.Capacity, out var index);
-        link.GetDescription(description, description.Capacity);
-        return new ShortcutSpec(path, target.ToString(), folder.ToString(), icon.ToString(), index, description.ToString());
+        try
+        {
+            ((IPersistFile)link).Load(path, 0);
+            var target = new StringBuilder(1024);
+            var folder = new StringBuilder(1024);
+            var icon = new StringBuilder(1024);
+            var description = new StringBuilder(1024);
+            link.GetPath(target, target.Capacity, IntPtr.Zero, 0);
+            link.GetWorkingDirectory(folder, folder.Capacity);
+            link.GetIconLocation(icon, icon.Capacity, out var index);
+            link.GetDescription(description, description.Capacity);
+            return new ShortcutSpec(path, target.ToString(), folder.ToString(), icon.ToString(), index, description.ToString());
+        }
+        finally { Marshal.FinalReleaseComObject(link); }
     }
 
     [ComImport, Guid("00021401-0000-0000-C000-000000000046")]

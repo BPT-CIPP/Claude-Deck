@@ -180,10 +180,20 @@ bars with labelled actions, breadcrumbs on drill-downs. These rules hold for any
   working, green idle, a hollow ring ended, red with a cross failed. Status is never told by color
   alone: the lane, the row's text and the lamp's shape say it too.
 - **The terminal pane belongs to Claude Code.** The window keeps a few keys for itself (Ctrl+Tab,
-  Ctrl+Shift+Tab, Ctrl+K, Ctrl+Shift+N, Alt+1 to Alt+4, F2, F6); every other key goes to Claude
-  Code. Alt+1 on Sessions (or F6) is the way out of the terminal by keyboard, and a 2 px accent
+  Ctrl+Shift+Tab, Ctrl+K, Ctrl+Shift+N, Alt+1 to Alt+4, F2, F6). The page (`Web/terminal.js`) also
+  answers three keys the way a terminal does, and every other key goes to Claude Code: Ctrl+V pastes
+  the clipboard's text through the browser's paste (a clipboard with an image and no text sends
+  Alt+V, Claude Code's own image paste on Windows), Ctrl+Shift+V and Ctrl+Shift+C paste and copy,
+  and Shift+Enter sends a line feed, which Claude Code takes as a line break in the prompt box.
+  Alt+1 on Sessions (or F6) is the way out of the terminal by keyboard, and a 2 px accent
   bar above the pane shows when Claude Code has the keyboard. Arrow keys in the session list change
   what is shown and stay in the list; a click, Enter or Ctrl+Tab goes into the session.
+- **Card and form pages stop at a readable width.** Preferences and the card pages of Claude Code
+  settings (Common, All settings, Permissions, Environment, Plugins) are capped at
+  `DeckFormMaxWidth` (1120 px) and stay left-aligned, through `Ui.FormWidth` (a star column with a
+  `MaxWidth`: a stretched element with a `MaxWidth` alone centers itself). Description text in
+  setting cards and plugin rows wraps at `DeckReadingMaxWidth` (760 px). Tables and editors
+  (Plugin marketplaces, MCP servers, Raw JSON, CLAUDE.md) keep the full width.
 - **Nothing slides across the terminal.** Banners push the view down; dialogs, flyouts and
   notices fade in place.
 - **One main action per view**, in the accent color; every action has a visible labelled control,

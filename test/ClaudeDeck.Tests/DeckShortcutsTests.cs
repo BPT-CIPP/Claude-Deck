@@ -40,7 +40,7 @@ public class DeckShortcutsTests
     {
         var (desktop, program) = Setup();
         var spec = DeckShortcuts.For(desktop, program);
-        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec));
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec).Result);
         Assert.True(File.Exists(spec.Path));
         var read = ShellLink.Read(spec.Path);
         Assert.Equal(spec.Target, read.Target, ignoreCase: true);
@@ -55,20 +55,68 @@ public class DeckShortcutsTests
     {
         var (desktop, program) = Setup();
         var spec = DeckShortcuts.For(desktop, program);
-        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec));
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec).Result);
         var written = File.GetLastWriteTimeUtc(spec.Path);
-        Assert.Equal(ShortcutResult.AlreadyThere, DeckShortcuts.Create(spec));
+        Assert.Equal(ShortcutResult.AlreadyThere, DeckShortcuts.Create(spec).Result);
         Assert.Equal(written, File.GetLastWriteTimeUtc(spec.Path));
     }
 
     [Fact]
-    public void A_file_of_that_name_that_is_already_there_is_not_replaced()
+    public void A_shortcut_to_the_same_program_in_other_letter_case_is_the_same_shortcut()
     {
         var (desktop, program) = Setup();
         var spec = DeckShortcuts.For(desktop, program);
-        File.WriteAllText(spec.Path, "the installer's own");
-        Assert.Equal(ShortcutResult.AlreadyThere, DeckShortcuts.Create(spec));
-        Assert.Equal("the installer's own", File.ReadAllText(spec.Path));
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec).Result);
+        Assert.Equal(ShortcutResult.AlreadyThere, DeckShortcuts.Create(spec with { Target = program.ToUpperInvariant() }).Result);
+    }
+
+    [Fact]
+    public void A_shortcut_to_another_copy_is_reported_with_where_it_points_and_left_alone()
+    {
+        var (desktop, program) = Setup();
+        var (_, other) = Setup();
+        var made = DeckShortcuts.For(desktop, other);
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(made).Result);
+        var written = File.GetLastWriteTimeUtc(made.Path);
+
+        var outcome = DeckShortcuts.Create(DeckShortcuts.For(desktop, program));
+        Assert.Equal(ShortcutResult.PointsElsewhere, outcome.Result);
+        Assert.Equal(other, outcome.OtherTarget, ignoreCase: true);
+        Assert.False(outcome.OtherTargetMissing);
+        Assert.Equal(written, File.GetLastWriteTimeUtc(made.Path));
+        Assert.Equal(other, ShellLink.Read(made.Path).Target, ignoreCase: true);
+    }
+
+    [Fact]
+    public void A_shortcut_to_a_program_that_is_gone_is_reported_as_missing_and_can_be_replaced()
+    {
+        var (desktop, program) = Setup();
+        var (_, moved) = Setup();
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(DeckShortcuts.For(desktop, moved)).Result);
+        File.Delete(moved);
+
+        var spec = DeckShortcuts.For(desktop, program);
+        var outcome = DeckShortcuts.Create(spec);
+        Assert.Equal(ShortcutResult.PointsElsewhere, outcome.Result);
+        Assert.Equal(moved, outcome.OtherTarget, ignoreCase: true);
+        Assert.True(outcome.OtherTargetMissing);
+
+        Assert.Equal(ShortcutResult.Created, DeckShortcuts.Create(spec, replace: true).Result);
+        Assert.Equal(program, ShellLink.Read(spec.Path).Target, ignoreCase: true);
+        Assert.Equal(ShortcutResult.AlreadyThere, DeckShortcuts.Create(spec).Result);
+    }
+
+    [Fact]
+    public void A_file_of_that_name_that_is_not_a_shortcut_is_reported_and_not_replaced()
+    {
+        var (desktop, program) = Setup();
+        var spec = DeckShortcuts.For(desktop, program);
+        File.WriteAllText(spec.Path, "not a shortcut");
+        var outcome = DeckShortcuts.Create(spec);
+        Assert.Equal(ShortcutResult.PointsElsewhere, outcome.Result);
+        Assert.Null(outcome.OtherTarget);
+        Assert.False(outcome.OtherTargetMissing);
+        Assert.Equal("not a shortcut", File.ReadAllText(spec.Path));
     }
 
     [Fact]

@@ -255,7 +255,8 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
         try
         {
             var steps = (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_KEYS") ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries);
-            await Task.Delay(TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_KEYS_AFTER"), out var wait) ? wait : 8));
+            // Claude Code's prompt is up by then (smoke-app.ps1 -After only moves the pictures later).
+            await Task.Delay(TimeSpan.FromSeconds(8));
             var core = web.CoreWebView2!;
             FocusTerminal();
             await Task.Delay(500);

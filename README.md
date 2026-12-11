@@ -63,7 +63,9 @@ your PC can tell you which folders those are.
    **Pin to taskbar** does the same.
 
 The shortcuts point at the folder you installed from. If you move the folder, run the installer
-again from the new location.
+again from the new location. Preferences > Shortcuts > **Add desktop shortcut** reads the
+desktop shortcut it finds: it says so when it already points at this copy, and when it points at a
+folder that is gone it offers to replace it.
 
 ```powershell
 .\Start-ClaudeDeckApp.ps1                   # starts it; builds first if its source changed (close Claude Deck first for that)

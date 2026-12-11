@@ -189,8 +189,8 @@ internal sealed class PreferencesView : UserControl
 
         // ---- Shortcuts ----
         page.Children.Add(Ui.Section("Shortcuts",
-            Ui.Row("Desktop shortcut", "Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", Ui.Button("Add desktop shortcut", () => AddDesktopShortcut?.Invoke())),
-            Ui.Row("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", Ui.Button("Pin to taskbar", () => PinToTaskbar?.Invoke()))));
+            ActionRow("Desktop shortcut", "Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", "Add desktop shortcut", () => AddDesktopShortcut?.Invoke()),
+            ActionRow("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", "Pin to taskbar", () => PinToTaskbar?.Invoke())));
 
         // ---- Billing ----
         var billing = new ToggleSwitch { IsOn = prefs.AllowApiBilling };
@@ -342,6 +342,18 @@ internal sealed class PreferencesView : UserControl
         var target = focusTag is not null && editButtons.TryGetValue(focusTag, out var edit) ? edit : newTagButton;
         // The rebuilt controls are in the tree only after this pass.
         DispatcherQueue.TryEnqueue(() => target?.Focus(FocusState.Keyboard));
+    }
+
+    /// <summary>
+    /// A row with one button. The button's accessible name is its visible text (not the row's label, which Ui.Row
+    /// would give it), so a voice command that says what the button says finds it.
+    /// </summary>
+    private static Grid ActionRow(string label, string description, string buttonText, Action click)
+    {
+        var button = Ui.Button(buttonText, click);
+        var row = Ui.Row(label, description, button);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, buttonText);
+        return row;
     }
 
     private ToggleSwitch Toggle(Prefs prefs, string key, Action? then = null)

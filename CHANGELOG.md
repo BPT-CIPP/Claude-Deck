@@ -11,7 +11,8 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
 ### Added
 - **Preferences > Shortcuts** has two buttons. **Add desktop shortcut** puts a Claude Deck shortcut on
   your desktop (same target, icon and description as the installer's Start menu one; a second press
-  says it is already there). **Pin to taskbar** asks Windows to pin Claude Deck through its supported
+  says it is already there, and a shortcut that points at another copy or at a folder that is gone
+  is reported, with **Replace it** offered for the gone one). **Pin to taskbar** asks Windows to pin Claude Deck through its supported
   taskbar API, and Windows shows its own confirmation. Where Windows does not offer the request, a
   dialog gives the two manual steps.
 - **Shift+Enter adds a line break** to a session's prompt, with nothing to set up. It sends a line
