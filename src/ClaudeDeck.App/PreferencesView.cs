@@ -27,6 +27,8 @@ internal sealed class PreferencesView : UserControl
 
     /// <summary>Preferences' own buttons that the window carries out.</summary>
     public event Action? TestNotification;
+    public event Action? AddDesktopShortcut;
+    public event Action? PinToTaskbar;
     public event Action? TakeTour;
     /// <summary>"Allow API billing" was turned on or off.</summary>
     public event Action? BillingChanged;
@@ -184,6 +186,11 @@ internal sealed class PreferencesView : UserControl
                 Deck.Live.ClearEnded();
             })),
             Ui.Row("Days an ended session stays listed", "From 1 to 365.", days)));
+
+        // ---- Shortcuts ----
+        page.Children.Add(Ui.Section("Shortcuts",
+            Ui.Row("Desktop shortcut", "Puts a Claude Deck shortcut on your desktop, with the same icon as the Start menu one.", Ui.Button("Add desktop shortcut", () => AddDesktopShortcut?.Invoke())),
+            Ui.Row("Taskbar", "Asks Windows to pin Claude Deck to the taskbar. Windows shows its own confirmation.", Ui.Button("Pin to taskbar", () => PinToTaskbar?.Invoke()))));
 
         // ---- Billing ----
         var billing = new ToggleSwitch { IsOn = prefs.AllowApiBilling };

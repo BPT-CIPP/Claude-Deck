@@ -101,6 +101,8 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
   Attachments               files dropped on a terminal: copied per session, safe names, 40 MB limit
+  DeckShortcuts             the desktop shortcut (Preferences > Shortcuts): its .lnk through IShellLink,
+                            same name, target, icon and description as the installer's
   Markdown, TranscriptDoc, TranscriptExport   Claude's Markdown as blocks; a transcript to show and
                             search; a transcript as a .md or .txt file, and its last reply
   Subagents, ContextMeter, TokenBreakdown   a session's subagents from their files; the context window
@@ -116,7 +118,7 @@ src/ClaudeDeck.App/         the window
   Sessions/                 the Sessions view, the session row, the New session dialog
   History/, Changes/, Settings/   those pages
   PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
-                            (notifications, taskbar icon), MascotIcons (the mascot's icons and the
+                            (notifications, taskbar icon), TaskbarPin (the Pin to taskbar button: Windows.UI.Shell.TaskbarManager), MascotIcons (the mascot's icons and the
                             title bar's sweat drops), Themes, Ui, Deck (shared services)
   Controls/                 StatusLamp, PaneSplitter, SubagentsPane (the inspector), TranscriptView (a conversation as it reads: Markdown,
                             find, tool rows; MarkdownRenderer draws the blocks)

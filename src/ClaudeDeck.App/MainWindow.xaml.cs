@@ -128,6 +128,21 @@ public sealed partial class MainWindow : Window
         {
             if (!attention.SendTest()) Toast("Windows did not take the notification. Check that notifications are on for Claude Deck in Windows Settings.");
         };
+        preferences.AddDesktopShortcut += () =>
+        {
+            try
+            {
+                var spec = DeckShortcuts.For(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.ProcessPath ?? "");
+                Toast(DeckShortcuts.Create(spec) == ShortcutResult.Created ? $"Added a Claude Deck shortcut to your desktop ({spec.Path})." : "A Claude Deck shortcut is already on your desktop.");
+            }
+            catch (UserError error) { Toast(error.Message, null, null, null, InfoBarSeverity.Error); }
+        };
+        preferences.PinToTaskbar += async () =>
+        {
+            var message = await TaskbarPin.Request();
+            if (message is not null) Toast(message);
+            else await ShowPinSteps();
+        };
         Themes.Changed += () =>
         {
             ApplyTheme();
@@ -418,6 +433,14 @@ public sealed partial class MainWindow : Window
     }
 
     private Task OpenPalette() => OpenDialog(new Palette(query => PaletteEntries(query).ToList()));
+
+    /// <summary>The two steps Windows itself offers for pinning, for a PC where the pin request is unavailable.</summary>
+    private Task ShowPinSteps() => OpenDialog(new ContentDialog
+    {
+        Title = "Pin Claude Deck from its taskbar button",
+        Content = Ui.Text("Windows did not offer to pin it from here.\n\n1. Right-click Claude Deck's button on the taskbar.\n2. Choose Pin to taskbar.", "DeckBodyStyle"),
+        CloseButtonText = "Close",
+    });
 
     /// <summary>Shows a dialog, one at a time, and puts the keyboard back where it was afterwards.</summary>
     public async Task OpenDialog(ContentDialog dialog)
