@@ -1,0 +1,71 @@
+<UserControl
+    x:Class="ClaudeDeck.App.Controls.TranscriptView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="False">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Find in the conversation (Ctrl+F): the count, Previous, Next and Close. -->
+        <Border x:Name="FindStrip" Visibility="Collapsed" Padding="16,6,16,6" Background="{ThemeResource DeckSurfaceElevatedBrush}"
+                BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnSpacing="8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="120" MaxWidth="320" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox x:Name="FindBox" MinWidth="120" PlaceholderText="Find in conversation" TextChanged="OnFindChanged" KeyDown="OnFindKey"
+                         AutomationProperties.Name="Find in conversation" />
+                <TextBlock x:Name="FindStatus" Grid.Column="1" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                           AutomationProperties.LiveSetting="Polite" />
+                <Button x:Name="PreviousButton" Grid.Column="3" Click="OnPrevious" ToolTipService.ToolTip="Previous match (Shift+Enter)" AutomationProperties.Name="Previous match">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE70E;" FontSize="12" />
+                        <TextBlock x:Name="PreviousLabel" Text="Previous" />
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NextButton" Grid.Column="4" Click="OnNext" ToolTipService.ToolTip="Next match (Enter)" AutomationProperties.Name="Next match">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <FontIcon Glyph="&#xE70D;" FontSize="12" />
+                        <TextBlock x:Name="NextLabel" Text="Next" />
+                    </StackPanel>
+                </Button>
+                <Button Grid.Column="5" Click="OnCloseFind" ToolTipService.ToolTip="Close (Esc)" AutomationProperties.Name="Close find">
+                    <FontIcon Glyph="&#xE711;" FontSize="12" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <InfoBar x:Name="WarningBar" Grid.Row="1" Severity="Warning" IsOpen="False" IsClosable="False" Margin="12,8,12,0" />
+
+        <Grid Grid.Row="2">
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalScrollMode="Disabled" IsTabStop="False">
+                <ItemsRepeater x:Name="Turns" Margin="16,8,16,16" MaxWidth="940" HorizontalAlignment="Left" ElementClearing="OnTurnClearing">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Orientation="Vertical" Spacing="6" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate>
+                            <Border DataContextChanged="OnTurnContext" />
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+            </ScrollViewer>
+            <StackPanel x:Name="LoadingPanel" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                <ProgressRing IsActive="True" Width="24" Height="24" />
+                <TextBlock Text="Loading conversation" Style="{StaticResource DeckCaptionStyle}" HorizontalAlignment="Center" />
+            </StackPanel>
+            <TextBlock x:Name="EmptyText" Visibility="Collapsed" Text="No messages in this conversation yet." Style="{StaticResource DeckCaptionStyle}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+    </Grid>
+</UserControl>

@@ -199,6 +199,18 @@ and `subagents/` (see below).
 Claude Deck doesn't show thinking, so that text never appears in a chat. Short notes and final
 answers arrive as normal `text` blocks.
 
+### How a message's text reads (2.1.341)
+
+✅ Checked in a real 2.1.341 transcript: every `assistant` record (666 of 666) carries an ISO
+`timestamp`, and Claude's `text` blocks are Markdown (headings, bullet lists, tables with a
+`|---|` delimiter row, bold and inline code were seen; ⚠️ numbered lists and fenced code are
+expected from Claude's usual output and were not in the sample). A person's prompt is plain text typed or pasted, so
+Claude Deck draws prompts as text and only Claude's replies as Markdown. A `tool_use` block's
+`input` varies by tool; `ToolDetail` shows the first of `command`, `file_path`, `pattern`, `path`,
+`url`, `description`, `query`, `prompt`, `skill` that it has.
+Claude Deck's reader (`History.ReadTranscript`) cuts a prompt at 6,000 characters and a reply at
+8,000, ending the text with `…`; Export reads up to 100,000 messages with that same cut.
+
 ### Files kept per conversation
 
 ✅ Deleting a conversation (`src/trash.js`) moves all of these that exist: the transcript, the

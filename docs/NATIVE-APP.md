@@ -51,6 +51,8 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
+  Markdown, TranscriptDoc, TranscriptExport   Claude's Markdown as blocks; a transcript to show and
+                            search; a transcript as a .md or .txt file, and its last reply
   Timeline                  the change timeline: turns, diffs, restore, undo
   SettingsFiles, SettingsSchema, Plugins, McpConfig   Claude Code's settings, marketplaces, MCP servers
   Usage                     plan usage limits
@@ -64,7 +66,8 @@ src/ClaudeDeck.App/         the window
   PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
                             (notifications, taskbar icon), MascotIcons (the mascot's icons and the
                             title bar's sweat drops), Themes, Ui, Deck (shared services)
-  Controls/                 StatusLamp, PaneSplitter
+  Controls/                 StatusLamp, PaneSplitter, TranscriptView (a conversation as it reads: Markdown,
+                            find, tool rows; MarkdownRenderer draws the blocks)
   Themes/DesignTokens.xaml  every colour, size and text style
   Web/                      the terminal pane's page
 test/ClaudeDeck.Tests/      xunit; Box.cs sandboxes CLAUDE_CONFIG_DIR and CLAUDE_DECK_DATA

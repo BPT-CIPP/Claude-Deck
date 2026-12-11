@@ -133,7 +133,8 @@
             <Grid>
                 <ProgressBar x:Name="Busy" IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Top" />
                 <ListView x:Name="List" SelectionMode="Single" SelectionChanged="OnSelectionChanged" DoubleTapped="OnRowDoubleTapped" ContextRequested="OnRowContext"
-                          CanDragItems="False" AutomationProperties.Name="Conversations" Padding="8,0,0,0">
+                          CanDragItems="False" DragItemsStarting="OnDragItemsStarting" DragItemsCompleted="OnDragItemsCompleted"
+                          AutomationProperties.Name="Conversations" Padding="8,0,0,0">
                     <ListView.GroupStyle>
                         <GroupStyle HidesIfEmpty="False">
                             <GroupStyle.HeaderContainerStyle>
@@ -143,22 +144,26 @@
                             </GroupStyle.HeaderContainerStyle>
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
-                                    <Grid ColumnSpacing="8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <HyperlinkButton Padding="2,2,6,2" Click="OnGroupToggle" ToolTipService.ToolTip="{Binding Tip}">
-                                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                                <FontIcon Glyph="{Binding Chevron}" FontSize="10" />
-                                                <Border Width="10" Height="10" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource DeckBorderStrongBrush}" Background="{Binding Swatch}" Visibility="{Binding SwatchVisibility}" VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Header}" Style="{StaticResource DeckLaneHeaderStyle}" TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-                                        </HyperlinkButton>
-                                        <Button Grid.Column="1" Content="Rename" Padding="6,1,6,1" MinHeight="24" FontSize="12" Background="Transparent" BorderThickness="0"
-                                                Foreground="{ThemeResource DeckTextSecondaryBrush}" Click="OnGroupRename" Visibility="{Binding RenameVisibility}"
-                                                ToolTipService.ToolTip="Give this folder a name to show in History" />
-                                    </Grid>
+                                    <!-- A folder's heading is where conversations are dropped in By folder mode: it gets an accent outline while one is over it. -->
+                                    <Border AllowDrop="True" Background="Transparent" BorderThickness="1" BorderBrush="Transparent" CornerRadius="4"
+                                            DragEnter="OnHeaderDragOver" DragOver="OnHeaderDragOver" DragLeave="OnHeaderDragLeave" Drop="OnHeaderDrop">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <HyperlinkButton Padding="2,2,6,2" Click="OnGroupToggle" ToolTipService.ToolTip="{Binding Tip}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <FontIcon Glyph="{Binding Chevron}" FontSize="10" />
+                                                    <Border Width="10" Height="10" CornerRadius="3" BorderThickness="1" BorderBrush="{ThemeResource DeckBorderStrongBrush}" Background="{Binding Swatch}" Visibility="{Binding SwatchVisibility}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Header}" Style="{StaticResource DeckLaneHeaderStyle}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </HyperlinkButton>
+                                            <Button Grid.Column="1" Content="Rename" Padding="6,1,6,1" MinHeight="24" FontSize="12" Background="Transparent" BorderThickness="0"
+                                                    Foreground="{ThemeResource DeckTextSecondaryBrush}" Click="OnGroupRename" Visibility="{Binding RenameVisibility}"
+                                                    ToolTipService.ToolTip="Give this folder a name to show in History" />
+                                        </Grid>
+                                    </Border>
                                 </DataTemplate>
                             </GroupStyle.HeaderTemplate>
                         </GroupStyle>
@@ -246,17 +251,7 @@
                 </Grid>
                 <StackPanel x:Name="Facts" Grid.Row="1" Padding="16,4,16,8" Spacing="2" BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1" />
                 <InfoBar x:Name="ErrorBar" Grid.Row="2" Severity="Error" IsOpen="False" />
-                <ListView x:Name="Transcript" Grid.Row="3" SelectionMode="None" Padding="16,8,16,16" AutomationProperties.Name="Conversation">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:PreviewLine">
-                            <StackPanel Spacing="2" Margin="0,6,0,6">
-                                <TextBlock Text="{x:Bind Label}" Style="{StaticResource DeckLaneHeaderStyle}" />
-                                <TextBlock Text="{x:Bind Body}" FontFamily="{x:Bind Font}" FontSize="{x:Bind Size}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                           Foreground="{ThemeResource DeckTextPrimaryBrush}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                <c:TranscriptView x:Name="Transcript" Grid.Row="3" />
                 <TextBlock x:Name="NoSelection" Grid.Row="3" Text="Select a conversation to read it, resume it or fork a copy." Style="{StaticResource DeckCaptionStyle}"
                            HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
