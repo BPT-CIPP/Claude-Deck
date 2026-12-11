@@ -209,6 +209,8 @@ public class SubagentsTests
         SubagentFacts Facts(bool open, long age, string? stop = "tool_use", string? outcome = null) =>
             new(false, outcome, stop, false, false, Now - age, open);
         // A long test run: nothing written for ten minutes, the call still open.
+        // A call cut off by a crash never gets its answer: after half an hour of quiet it is stopped.
+        Assert.Equal("stopped", SubagentStatus.Decide(Facts(open: true, age: 71L * 3_600_000), Now, sessionRunning: true));
         Assert.Equal("running", SubagentStatus.Decide(Facts(open: true, age: 600_000), Now, sessionRunning: true));
         // No call to go by: the quiet window decides.
         Assert.Equal("stopped", SubagentStatus.Decide(Facts(open: false, age: 600_000), Now, sessionRunning: true));

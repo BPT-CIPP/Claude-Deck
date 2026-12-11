@@ -40,10 +40,16 @@ public static class SubagentStatus
     public const long RunningWindowMs = 90_000;
 
     /// <summary>
+    /// How long an Agent call the session has not heard back from counts as running while its transcript
+    /// is quiet. A call cut off by a crash or an interrupt never gets its answer, so it is stopped after this.
+    /// </summary>
+    public const long OpenCallWindowMs = 30 * 60_000;
+
+    /// <summary>
     /// What the session recorded wins (failed or stopped, then finished); then the transcript's own end
     /// (an API error, the finished flag, a turn that ended, the structured output call). With no end,
     /// a subagent can run only while its session runs: an Agent call the session has not heard back
-    /// from is running however long its transcript has been quiet (a long test run), and a subagent
+    /// from is running while its transcript was written in the last half hour (a long test run), and a subagent
     /// with no call to go by is running while its transcript is fresh. Otherwise it is stopped.
     /// </summary>
     public static string Decide(SubagentFacts f, long now, bool sessionRunning = true)
@@ -53,7 +59,7 @@ public static class SubagentStatus
         if (f.LastIsError) return Failed;
         if (f.Outcome == Finished || f.MetaFinished || f.LastStopReason == "end_turn" || f.EndedWithOutput) return Finished;
         if (!sessionRunning) return Stopped;
-        if (f.OpenCall) return Running;
+        if (f.OpenCall) return now - f.LastWriteMs <= OpenCallWindowMs ? Running : Stopped;
         return now - f.LastWriteMs <= RunningWindowMs ? Running : Stopped;
     }
 

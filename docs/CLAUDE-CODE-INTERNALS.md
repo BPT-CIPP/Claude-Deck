@@ -869,7 +869,7 @@ notice, an error result or an API-error last message; stopped on `killed` / `sto
 those holds and (the session's Claude Code is running) and either the session's transcript holds the Agent call
 with no result or notice for it yet, or (no call to go by) the transcript was written in the last 90 s;
 otherwise stopped. A session whose Claude Code has exited has nothing running. A foreground subagent in a
-long tool call writes nothing for minutes, which is why the open call decides before the 90 s window does.
+long tool call writes nothing for minutes, which is why the open call decides before the 90 s window does. An open call counts for 30 minutes after the subagent's transcript was last written: a call cut off by a crash or an interrupt never gets its answer (seen: four such calls, 71 hours old, in an idle session).
 The 90 s window, the open-call rule and the reading of `StructuredOutput` are inferred (Claude Code 2.1.341). Subagents in `workflows/` folders are not listed (the token
 totals leave them out too).
 
