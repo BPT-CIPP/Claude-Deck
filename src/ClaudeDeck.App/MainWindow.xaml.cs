@@ -379,6 +379,7 @@ public sealed partial class MainWindow : Window
         yield return Command("Open History", () => Show("history"), "Alt+2");
         yield return Command("Edit Claude Code settings", () => Show("settings"), "Alt+3");
         yield return Command("Open Preferences", () => Show("preferences"), "Alt+4");
+        yield return Command("Most tokens this week", () => _ = OpenDialog(usage.BuildMostTokens()));
         yield return Command("Show keyboard shortcuts", () => _ = OpenDialog(new ShortcutsDialog()), "?");
         yield return Command("Take the guided tour", () => TourWanted?.Invoke());
         if (MorePaletteEntries is not null)
@@ -514,6 +515,15 @@ public sealed partial class MainWindow : Window
             Deck.History.RefreshIfOlderThan(1000);
             return Deck.History.List().FirstOrDefault();
         }) is { } recent) ChangesWanted?.Invoke(recent.SessionId, recent.Title ?? "Untitled conversation", "history");
+        // With CLAUDE_DECK_CAPTURE_DIALOG, the plan usage popover ("usage") or the full tokens list ("tokens")
+        // is put in the banners, since a picture of the window leaves out flyouts and dialogs.
+        var content = Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DIALOG") switch
+        {
+            "usage" => usage.PopoverForCapture(),
+            "tokens" => usage.BuildMostTokens().TakeContent(),
+            _ => null,
+        };
+        if (content is not null) Banners.Children.Add(content);
         await Task.Delay(TimeSpan.FromSeconds(seconds));
         // With CLAUDE_DECK_CAPTURE_SIZE ("width,height", or "width,height,x,y" to move it too, in
         // pixels), the window is resized first and pictured a moment after, to check that it lays

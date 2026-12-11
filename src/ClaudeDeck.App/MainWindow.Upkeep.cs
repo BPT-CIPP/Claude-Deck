@@ -21,6 +21,7 @@ public sealed partial class MainWindow
     {
         BarRight.Children.Insert(0, usage.Button);
         usage.ConversationWanted += id => ConversationWanted?.Invoke(id);
+        usage.OpenAll = OpenDialog;
         // A check run with nobody at the keyboard (tools\smoke-app.ps1) makes no requests of its own.
         var unattended = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE"));
         if (!unattended) usage.Start();

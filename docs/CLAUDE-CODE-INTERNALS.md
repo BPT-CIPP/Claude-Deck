@@ -474,6 +474,16 @@ gives plugins a `category` (`plugins[].category`, a lowercase word such as `deve
 there, read only. In the official marketplace (2026-09-26), 300 of 314 plugins have one, across
 13 categories; a few also have `tags` or `keywords`.
 
+✅ **What `plugin list` returns on a managed PC (2.1.341, 2026-12-11).** `installed` also lists plugins
+Claude Code or the organization supplies, beyond the ones installed from a marketplace: ids
+ending `@builtin` (scope `user` or `managed`), `@synced` (scope `synced`) and `@inline` (scope
+`session`), mostly with `version: "unknown"` and no `plugin.json` description. Entries have
+`mcpServers`, `mcpServerNamespace` and `projectEnabled` as well. `available` had 4691 plugins
+(4382 from `anthropic-plugin-directory`, 309 from `claude-plugins-official`) and the call took
+2.8 s, so the Plugins page lists the first 100 matches of its category and search filter. Whether
+`plugin enable|disable` accepts a `managed`, `synced` or `session` plugin was not tried (it would
+change the live configuration): the page runs the command and shows Claude Code's answer.
+
 ✅ **Marketplaces.** `claude plugin marketplace list --json` prints `[{name, source, repo | url |
 path, installLocation}]`. `add <source>` (a GitHub owner/repo, a git URL or a folder), `remove
 <name>` and `update [name]` have no `--json`: the exit code says whether it worked. The
@@ -836,6 +846,13 @@ it. The response's `limits[]` has `kind`, `group`, `percent`, `severity`, `reset
 `scope.model.display_name`; older-style `five_hour` / `seven_day` objects are also present. People
 who use an API key rather than a Claude plan sign-in have no such token; the meter then says plan
 limits need a Claude account sign-in.
+
+⚠️ **The weekly reset.** `limits[].resets_at` of the weekly limit is read as the end of the week now
+running, so the plan week began one week before it (Claude Deck steps a week at a time from it, so a
+reading that is a little old still lands on the current week). Inferred from the reset times the
+usage service returned (2.1.341), not from documentation; "Most tokens this week" says "Last 7 days"
+when there is no weekly reset to go by. The token counts come from the transcripts, by hour
+(`TokenHours`), so the hour the week began in is counted whole.
 
 ## Installed Edge app
 

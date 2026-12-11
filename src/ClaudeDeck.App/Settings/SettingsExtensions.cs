@@ -5,14 +5,19 @@ using Microsoft.UI.Xaml.Controls;
 namespace ClaudeDeck.App.SettingsViews;
 
 /// <summary>
-/// Plugin marketplaces and MCP servers. Neither is a file this page writes: each change runs
-/// Claude Code's own command (claude plugin marketplace, claude mcp), one at a time, and the line
-/// Claude Code prints is shown.
+/// Plugins, plugin marketplaces and MCP servers. None is a file this page writes: each change runs
+/// Claude Code's own command (claude plugin, claude plugin marketplace, claude mcp), one at a time,
+/// and the line Claude Code prints is shown.
 /// </summary>
 public sealed partial class SettingsPage
 {
     private readonly Plugins plugins = new();
     private readonly McpConfig mcpConfig = new();
+    private PluginList? pluginList;
+    private int marketCount;
+    private string pluginTab = "installed";
+    private string? pluginCategory;
+    private string pluginQuery = "";
     private IReadOnlyList<PluginMarketplace>? marketplaces;
     private McpServerList? mcpServers;
     private bool cliBusy;
@@ -27,6 +32,7 @@ public sealed partial class SettingsPage
 
     private void ShowCommands()
     {
+        RefreshPluginsButton.IsEnabled = !cliBusy;
         AddMarketButton.IsEnabled = RefreshMarketButton.IsEnabled = AddMcpButton.IsEnabled = RefreshMcpButton.IsEnabled = !cliBusy;
         UpdateAllButton.IsEnabled = !cliBusy && marketplaces is { Count: > 0 };
     }
@@ -34,11 +40,19 @@ public sealed partial class SettingsPage
     private void OnRefreshExtensions(object sender, RoutedEventArgs e)
     {
         ResultBar.IsOpen = ErrorBar.IsOpen = false;
-        _ = scope == MarketplacesScope ? LoadMarketplaces(loadGen) : LoadMcp(loadGen);
+        _ = Reload(loadGen, refresh: true);
     }
 
-    /// <summary>Runs one Claude Code command, shows what it said, then lists again.</summary>
-    private async Task RunCli(Func<string> work)
+    /// <summary>Asks Claude Code for the open list again. refresh: also past what Claude Deck kept from a minute ago.</summary>
+    private Task Reload(int gen, bool refresh = false) => scope switch
+    {
+        PluginsScope => LoadPlugins(gen, refresh),
+        MarketplacesScope => LoadMarketplaces(gen),
+        _ => LoadMcp(gen),
+    };
+
+    /// <summary>Runs one Claude Code command, shows what it said (nothing, when it returns null), then lists again.</summary>
+    private async Task RunCli(Func<string?> work)
     {
         if (cliBusy) return;
         var gen = loadGen;
@@ -50,7 +64,7 @@ public sealed partial class SettingsPage
         try
         {
             var said = await Task.Run(work);
-            if (gen == loadGen) ShowResult(said == "" ? "Done." : said);
+            if (gen == loadGen && said is not null) ShowResult(said == "" ? "Done." : said);
         }
         catch (Exception ex) when (ex is UserError or IOException or InvalidOperationException)
         {
@@ -62,7 +76,7 @@ public sealed partial class SettingsPage
             SetBusy(false);
             ShowCommands();
         }
-        if (gen == loadGen) await (scope == MarketplacesScope ? LoadMarketplaces(gen) : LoadMcp(gen));
+        if (gen == loadGen) await Reload(gen);
     }
 
     /// <summary>A table row: cells in fixed columns, with a hairline under it.</summary>
@@ -105,6 +119,277 @@ public sealed partial class SettingsPage
         var button = Ui.Button(action, run);
         button.HorizontalAlignment = HorizontalAlignment.Center;
         return new StackPanel { Spacing = 10, MaxWidth = 420, Margin = new Thickness(0, 32, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Children = { heading, body, button } };
+    }
+
+    // ---- plugins ---------------------------------------------------------------------------------
+    private async Task LoadPlugins(int gen, bool refresh)
+    {
+        SetBusy(true);
+        try
+        {
+            var (list, markets) = await Task.Run(() => (plugins.List(null, refresh), plugins.Marketplaces().Count));
+            if (gen == loadGen)
+            {
+                pluginList = list;
+                marketCount = markets;
+                bodyMessage = null;
+            }
+        }
+        catch (Exception ex) when (ex is UserError or IOException or InvalidOperationException)
+        {
+            if (gen == loadGen)
+            {
+                pluginList = null;
+                bodyMessage = "Claude Code's plugins couldn't be read.";
+                ShowError(ex.Message, "Try again", () => _ = LoadPlugins(loadGen, refresh: true));
+            }
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+        if (gen != loadGen) return;
+        ShowCommands();
+        ShowBody();
+    }
+
+    private void OnPluginTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
+    {
+        if (selecting || sender.SelectedItem?.Tag is not string tag) return;
+        ShowPluginTab(tag);
+    }
+
+    private void ShowPluginTab(string tab)
+    {
+        if (tab == pluginTab) return;
+        pluginTab = tab;
+        selecting = true;
+        PluginTabs.SelectedItem = PluginTabs.Items.FirstOrDefault(i => (string)i.Tag == tab);
+        selecting = false;
+        ShowBody();
+    }
+
+    private FrameworkElement PluginsView()
+    {
+        if (pluginList is null) return Message(bodyMessage ?? "");
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(Note("Plugins add commands, agents, skills and MCP servers to Claude Code, for every project. Sessions that are already open may need /reload-plugins to see a change."));
+        if (cliBusy) panel.Children.Add(Ui.Text("Claude Code is working on a change. The controls are off until it finishes.", "DeckCaptionStyle"));
+        if (pluginTab == "browse") BrowsePlugins(panel, pluginList);
+        else InstalledPlugins(panel, pluginList);
+        return Scrolled(panel);
+    }
+
+    /// <summary>A plugin's row: something on the left or right, then its name, where it is from, and what it does.</summary>
+    private static Grid PluginRow(FrameworkElement? before, string name, string detail, string description, FrameworkElement? after)
+    {
+        var text = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var title = Ui.Text(name, "DeckBodyStrongStyle", wrap: false);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        head.Children.Add(title);
+        if (detail != "")
+        {
+            var where = Ui.Text(detail, "DeckCaptionStyle", wrap: false);
+            where.VerticalAlignment = VerticalAlignment.Center;
+            where.TextTrimming = TextTrimming.CharacterEllipsis;
+            head.Children.Add(where);
+        }
+        text.Children.Add(head);
+        if (description != "")
+        {
+            var what = Ui.Text(description, "DeckCaptionStyle");
+            what.MaxLines = 3;
+            what.TextTrimming = TextTrimming.CharacterEllipsis;
+            ToolTipService.SetToolTip(what, description);
+            text.Children.Add(what);
+        }
+        var row = new Grid { ColumnSpacing = 12, MinHeight = 48, BorderBrush = Themes.Brush("DeckBorderSubtleBrush"), BorderThickness = new Thickness(0, 0, 0, 1), Padding = new Thickness(4, 8, 4, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        foreach (var (element, column) in new[] { (before, 0), (after, 2) })
+        {
+            if (element is null) continue;
+            element.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(element, column);
+            row.Children.Add(element);
+        }
+        return row;
+    }
+
+    private void InstalledPlugins(StackPanel panel, PluginList list)
+    {
+        if (list.Installed.Count == 0)
+        {
+            panel.Children.Add(EmptyList("No plugins installed yet", "Find one in the plugin marketplaces you have added, and install it here.", "Browse marketplaces", () => ShowPluginTab("browse")));
+            return;
+        }
+        foreach (var plugin in list.Installed)
+        {
+            var toggle = new ToggleSwitch { IsOn = plugin.Enabled, OnContent = "On", OffContent = "Off", MinWidth = 0, IsEnabled = !cliBusy };
+            AutomationProperties.SetName(toggle, $"{plugin.Name} is on");
+            var current = plugin;
+            toggle.Toggled += (_, _) => _ = SetPluginEnabled(current, toggle.IsOn);
+            var detail = string.Join(" · ", new[] { plugin.Marketplace, plugin.Version == "unknown" ? null : plugin.Version, plugin.Scope is null or "user" ? null : $"{plugin.Scope} scope" }.Where(d => !string.IsNullOrEmpty(d)));
+            panel.Children.Add(PluginRow(toggle, plugin.Name, detail, plugin.Description, null));
+        }
+    }
+
+    private Task SetPluginEnabled(InstalledPlugin plugin, bool on) =>
+        RunCli(() =>
+        {
+            plugins.SetEnabled(plugin.Id, on);
+            return on ? $"Turned on {plugin.Name}." : $"Turned off {plugin.Name}.";
+        });
+
+    private void BrowsePlugins(StackPanel panel, PluginList list)
+    {
+        if (marketCount == 0)
+        {
+            panel.Children.Add(EmptyList("Add a marketplace first", "Plugins come from marketplaces. Add one, then browse its plugins here.", "Go to Plugin marketplaces", () => _ = GoToScope(MarketplacesScope)));
+            return;
+        }
+        if (list.Available.Count == 0)
+        {
+            panel.Children.Add(EmptyList("No plugins to install", "Your marketplaces offer nothing that isn't installed. Update them to look for new ones.", "Go to Plugin marketplaces", () => _ = GoToScope(MarketplacesScope)));
+            return;
+        }
+        var categories = PluginBrowse.Categories(list.Available);
+        if (pluginCategory is not null && !categories.Contains(pluginCategory, StringComparer.OrdinalIgnoreCase)) pluginCategory = null;
+        var category = new ComboBox { MinWidth = 200, MaxWidth = 280 };
+        category.Items.Add("All categories");
+        foreach (var name in categories) category.Items.Add(name);
+        category.SelectedIndex = pluginCategory is null ? 0 : categories.FindIndex(c => string.Equals(c, pluginCategory, StringComparison.OrdinalIgnoreCase)) + 1;
+        AutomationProperties.SetName(category, "Category");
+        var search = new TextBox { Text = pluginQuery, PlaceholderText = "Search plugins", MaxWidth = 360, IsSpellCheckEnabled = false };
+        AutomationProperties.SetName(search, "Search plugins");
+        var filters = new Grid { ColumnSpacing = 8, ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition { MaxWidth = 360 } } };
+        filters.Children.Add(category);
+        Grid.SetColumn(search, 1);
+        filters.Children.Add(search);
+        var count = Ui.Text("", "DeckCaptionStyle");
+        AutomationProperties.SetLiveSetting(count, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Polite);
+        var results = new StackPanel();
+        panel.Children.Add(filters);
+        panel.Children.Add(count);
+        panel.Children.Add(results);
+
+        const int shownMost = 100;
+        void Fill()
+        {
+            results.Children.Clear();
+            var found = PluginBrowse.Filter(list.Available, pluginCategory, pluginQuery);
+            if (found.Count == 0)
+            {
+                count.Text = "No plugins match.";
+                var clear = Ui.Button("Clear filters", () =>
+                {
+                    pluginCategory = null;
+                    pluginQuery = "";
+                    ShowBody();
+                });
+                clear.Margin = new Thickness(0, 4, 0, 0);
+                results.Children.Add(clear);
+                return;
+            }
+            count.Text = found.Count > shownMost ? $"Showing {shownMost} of {found.Count} plugins. Search or choose a category to narrow them." : found.Count == 1 ? "1 plugin" : $"{found.Count} plugins";
+            foreach (var plugin in found.Take(shownMost))
+            {
+                var install = new Button { Content = "Install", MinHeight = 28, Padding = new Thickness(12, 2, 12, 2), IsEnabled = !cliBusy };
+                AutomationProperties.SetName(install, $"Install {plugin.Name}");
+                var current = plugin;
+                install.Click += (_, _) => _ = InstallPlugin(current);
+                var detail = string.Join(" · ", new[] { plugin.Marketplace, plugin.Category, plugin.InstallCount is { } n ? $"{n:N0} installs" : null }.Where(d => !string.IsNullOrEmpty(d)));
+                results.Children.Add(PluginRow(null, plugin.Name, detail, plugin.Description, install));
+            }
+        }
+        category.SelectionChanged += (_, _) =>
+        {
+            pluginCategory = category.SelectedIndex <= 0 ? null : (string)category.SelectedItem;
+            Fill();
+        };
+        search.TextChanged += (_, _) =>
+        {
+            pluginQuery = search.Text;
+            Fill();
+        };
+        Fill();
+    }
+
+    /// <summary>
+    /// Asks first, with the command Claude Code will run. Some marketplaces install by a command of
+    /// their own; Claude Code refuses those until it has been shown, so that command is shown too,
+    /// and only exactly that one is accepted.
+    /// </summary>
+    private async Task InstallPlugin(AvailablePlugin plugin)
+    {
+        if (cliBusy) return;
+        var ask = new ContentDialog
+        {
+            Title = $"Install \"{plugin.Name}\"?", PrimaryButtonText = "Install", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Close,
+            Content = new StackPanel
+            {
+                Spacing = 8, Width = 460,
+                Children =
+                {
+                    Ui.Text("Claude Deck asks Claude Code to run this command, which installs the plugin for your user, so every project can use it.", "DeckCaptionStyle"),
+                    CommandBox($"claude plugin install {plugin.Id}"),
+                    Ui.Text("Plugins run with your permissions. Install only plugins from marketplaces you trust.", "DeckCaptionStyle"),
+                },
+            },
+        };
+        if (await Ui.Show(ask, this) != ContentDialogResult.Primary) return;
+        PluginInstall? held = null;
+        await RunCli(() =>
+        {
+            var result = plugins.Install(plugin.Id);
+            if (result.NeedsConfirmation)
+            {
+                held = result;
+                return null;
+            }
+            return $"Installed {plugin.Name}.";
+        });
+        if (held is null) return;
+        var body = new StackPanel
+        {
+            Spacing = 8, Width = 460,
+            Children =
+            {
+                Ui.Text($"{plugin.Marketplace ?? "Its marketplace"} installs this plugin by running the command below on this PC.", "DeckCaptionStyle"),
+                CommandBox(held.Command ?? ""),
+            },
+        };
+        if (held.ArchiveUrl is { } archive) body.Children.Add(Ui.Text($"It downloads from {archive}", "DeckCaptionStyle"));
+        body.Children.Add(Ui.Text("Run it only if you trust the marketplace. Claude Code runs exactly this command and no other.", "DeckCaptionStyle"));
+        var confirm = new ContentDialog
+        {
+            Title = $"\"{plugin.Name}\" installs by running a command", PrimaryButtonText = "Run command and install", CloseButtonText = "Cancel",
+            DefaultButton = ContentDialogButton.Close, Content = body,
+        };
+        if (await Ui.Show(confirm, this) != ContentDialogResult.Primary) return;
+        var sha256 = held.Sha256;
+        await RunCli(() =>
+        {
+            var result = plugins.Install(plugin.Id, sha256);
+            if (!result.Ok) throw new UserError($"The marketplace's install command changed, so it wasn't run. Install {plugin.Name} again to see the new command.");
+            return $"Installed {plugin.Name}.";
+        });
+    }
+
+    /// <summary>A command shown in full, on its own line, to select and copy.</summary>
+    private static Border CommandBox(string command)
+    {
+        var text = Ui.Text(command, "DeckCodeStyle");
+        text.IsTextSelectionEnabled = true;
+        return new Border
+        {
+            Child = text, Padding = new Thickness(10, 8, 10, 8), CornerRadius = new CornerRadius(4), BorderThickness = new Thickness(1),
+            Background = Themes.Brush("DeckSurfaceSunkBrush"), BorderBrush = Themes.Brush("DeckBorderSubtleBrush"),
+        };
     }
 
     // ---- plugin marketplaces ---------------------------------------------------------------------

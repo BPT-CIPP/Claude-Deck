@@ -127,6 +127,73 @@ public static class Usage
     }
 }
 
+/// <summary>One conversation in the weekly token list: Folder is the leaf of Cwd, the name shown and filtered by.</summary>
+public sealed record TokenRow(string SessionId, string Title, string? Cwd, string Folder, long Tokens);
+
+/// <summary>
+/// The span "Most tokens this week" counts, from Since (ms since 1970) to now. FromReset: it starts
+/// at the plan's own weekly reset. Caption says which, as the list shows it.
+/// </summary>
+public sealed record TokenWindow(long Since, bool FromReset, string Caption);
+
+/// <summary>Which window "Most tokens this week" covers, which conversations it lists, and how the full list is filtered.</summary>
+public static class MostTokens
+{
+    /// <summary>Rows the title bar popover lists; "Show all" lists the rest.</summary>
+    public const int PopoverRows = 10;
+
+    private const long WeekMs = 7L * 24 * 3600 * 1000;
+
+    /// <summary>
+    /// From the plan's weekly reset (the all-models weekly limit's, else any weekly limit's) when
+    /// the reading has one: the latest reset at or before now, found by stepping a week at a time
+    /// from the reading's, so a reading that is a little old still lands on the right week. With no
+    /// reset to go by, the last seven days.
+    /// </summary>
+    public static TokenWindow Window(UsageState state, long now, IFormatProvider? culture = null, TimeZoneInfo? zone = null)
+    {
+        var weekly = state.Limits.Where(l => l.ResetsAt is not null && IsWeekly(l)).ToList();
+        var reset = (weekly.FirstOrDefault(l => l.Name == "Week") ?? weekly.FirstOrDefault())?.ResetsAt;
+        if (reset is { } next)
+        {
+            var begun = next - WeekMs;
+            if (begun <= now)
+            {
+                var since = begun + (now - begun) / WeekMs * WeekMs;
+                var local = TimeZoneInfo.ConvertTime(DateTimeOffset.FromUnixTimeMilliseconds(since), zone ?? TimeZoneInfo.Local);
+                return new TokenWindow(since, true, $"Since {local.ToString("ddd HH:mm", culture ?? CultureInfo.CurrentCulture)}");
+            }
+        }
+        return new TokenWindow(now - WeekMs, false, "Last 7 days");
+    }
+
+    private static bool IsWeekly(UsageLimit l) =>
+        l.Name.StartsWith("Week", StringComparison.Ordinal) || l.Kind.StartsWith("weekly", StringComparison.Ordinal) || l.Kind == "seven_day";
+
+    /// <summary>The rows for what <see cref="HistoryIndex.UsageSince"/> returned, in the order it gave them.</summary>
+    public static List<TokenRow> Rows(IEnumerable<(Conversation Meta, long Tokens)> used) =>
+        used.Select(u => new TokenRow(u.Meta.SessionId, u.Meta.Title ?? "Untitled conversation", u.Meta.Cwd, FolderName(u.Meta.Cwd), u.Tokens)).ToList();
+
+    private static string FolderName(string? cwd)
+    {
+        var path = (cwd ?? "").TrimEnd('\\', '/');
+        var leaf = Path.GetFileName(path);
+        return leaf != "" ? leaf : path;
+    }
+
+    /// <summary>The folder names the rows come from, for the filter's choices, sorted.</summary>
+    public static List<string> Folders(IEnumerable<TokenRow> rows) =>
+        rows.Select(r => r.Folder).Where(f => f != "").Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(f => f, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    /// <summary>The rows whose title or folder holds the text, and that are in the folder when one is given.</summary>
+    public static List<TokenRow> Filter(IEnumerable<TokenRow> rows, string? query, string? folder)
+    {
+        var text = (query ?? "").Trim();
+        return rows.Where(r => (string.IsNullOrEmpty(folder) || string.Equals(r.Folder, folder, StringComparison.OrdinalIgnoreCase))
+            && (text == "" || r.Title.Contains(text, StringComparison.OrdinalIgnoreCase) || r.Folder.Contains(text, StringComparison.OrdinalIgnoreCase))).ToList();
+    }
+}
+
 /// <summary>
 /// Holds the latest reading and refreshes it on a timer. The fetcher and the credentials can be
 /// swapped out in tests so they never reach Anthropic.
