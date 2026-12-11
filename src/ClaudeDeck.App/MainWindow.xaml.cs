@@ -581,6 +581,8 @@ public sealed partial class MainWindow : Window
             await Task.Delay(TimeSpan.FromSeconds(2));
             sessions.Select(own.Id, focus: false);
         }
+        // With CLAUDE_DECK_CAPTURE_PANE (subagents, subagent or tokens), the facts row's inspector or breakdown is opened first.
+        if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_PANE") is { Length: > 0 } pane) await sessions.CaptureInsight(pane);
         // With CLAUDE_DECK_CAPTURE_SIZE ("width,height", or "width,height,x,y" to move it too, in
         // pixels), the window is resized first and pictured a moment after, to check that it lays
         // itself out again, on another monitor as well.

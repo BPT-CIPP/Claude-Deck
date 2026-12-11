@@ -835,6 +835,49 @@ That's where Claude Deck gets its steps, model and token usage (`src/subagents.j
 once per `message.id`, latest record winning. `usage.total_tokens` in `task_progress` /
 `task_notification` is a different measure, used only when there's no transcript.
 
+### Subagent files in a terminal session, as the inspector reads them (2.1.341 on this PC; files written by 2.1.312 to 2.1.341)
+
+✅ `<session>/subagents/agent-<id>.meta.json` (209 files checked): `agentType`, `description`,
+`requestShape` (`foreground` | `background`), `spawnDepth`, `requestNonInteractive`, `isBuiltIn`, and
+sometimes `toolUseId` (the session's `Agent` tool call that started it), `model` (an alias such as
+`sonnet`, or an id), `finished: true`, `parentAgentId`, `workflowPhase`. `finished` was present on only 53 of
+209 files, so its absence doesn't mean running. Every record in `agent-<id>.jsonl` has `isSidechain: true`;
+the first is the subagent's prompt (`user`, string content), assistant records carry `message.model`,
+`message.stop_reason` and `message.usage`, split one block per record like the main transcript.
+
+✅ The session's own transcript names the call: an `assistant` `tool_use` with `name: "Agent"` and `id`
+equal to the meta `toolUseId` (28 seen; no `Task` calls). A foreground call's `tool_result` is the
+subagent's report. A background call's first `tool_result` starts "Async agent launched successfully"
+and its end arrives as a `user` record whose text is a `<task-notification>` holding `<tool-use-id>` and
+`<status>`: `completed` (453), `failed` (49), `killed` (42), `stopped` (3) were seen. The same notice
+can come more than once (a resumed agent), so the latest wins.
+
+✅ How transcripts end (209 files): 52 of the files with `finished: true` end on an `assistant` record with
+`stop_reason: "end_turn"`; 19 more end that way without the flag; one failure ended on an `assistant`
+record with `isApiErrorMessage: true`. 130 workflow subagents (`agentType: workflow-subagent`, under
+`subagents/workflows/<run>/`) end on a `StructuredOutput` tool call followed by an attachment record.
+⚠️ Claude Deck therefore calls a subagent finished when the session recorded a result or `completed`,
+`finished` is set, the last message ended its turn or is a `StructuredOutput` call; failed on a failed
+notice, an error result or an API-error last message; stopped on `killed` / `stopped`; running when none of
+those holds and (the session's Claude Code is running) and either the session's transcript holds the Agent call
+with no result or notice for it yet, or (no call to go by) the transcript was written in the last 90 s;
+otherwise stopped. A session whose Claude Code has exited has nothing running. A foreground subagent in a
+long tool call writes nothing for minutes, which is why the open call decides before the 90 s window does.
+The 90 s window, the open-call rule and the reading of `StructuredOutput` are inferred (Claude Code 2.1.341). Subagents in `workflows/` folders are not listed (the token
+totals leave them out too).
+
+✅ A context window isn't written anywhere in a transcript: the model on `assistant` records is the
+resolved id (`claude-opus-5-5`, never `[1m]`), and `cost-state.modelUsage` has no `contextWindow`
+(2.1.341; only stream-json's `result` does). The largest context seen on this PC was 976,740 tokens, so the
+1M window is in use there, on models that are plain aliases. Claude Deck takes the window from
+`--model …[1m]` in the command it started the session with, from the model list when every entry for the
+model is a 1M variant, or from the context already exceeding 200,000; otherwise it shows the count alone
+(⚠️ inferred from those sources; a `/model` switch made inside a running session is not read).
+
+✅ `/compact [instructions]` and `/tasks` (View and manage background work, including subagents that have
+finished) are listed in code.claude.com/docs/en/commands (read 2026-12-11). Claude Deck types a bare
+`/compact` through `SendToClaude`, after a confirmation, only into an idle session of its own.
+
 ## File checkpoints and rewind
 
 ✅ Stream-json processes keep file checkpoints only with the environment variable

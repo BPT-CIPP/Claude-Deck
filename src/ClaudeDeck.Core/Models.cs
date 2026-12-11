@@ -80,6 +80,33 @@ public static partial class Models
         return new SavedModels(version, Sanitize(models));
     }
 
+    private static readonly object CacheLock = new();
+    private static string? cacheStamp;
+    private static SavedModels? cached;
+
+    /// <summary>
+    /// <see cref="Load"/> for callers that ask often (the facts row): the list is read again only when
+    /// models.json has a new size or time (or another data folder is in use), otherwise the last one is returned.
+    /// </summary>
+    public static SavedModels LoadCached()
+    {
+        var path = FilePath();
+        string stamp;
+        try
+        {
+            var info = new FileInfo(path);
+            stamp = info.Exists ? $"{path}|{info.Length}|{info.LastWriteTimeUtc.Ticks}" : $"{path}|none";
+        }
+        catch (IOException) { stamp = $"{path}|none"; }
+        lock (CacheLock)
+        {
+            if (cached is not null && cacheStamp == stamp) return cached;
+            cached = Load();
+            cacheStamp = stamp;
+            return cached;
+        }
+    }
+
     /// <summary>Keeps the list a Claude Code process reported. Returns true if it changed.</summary>
     public static bool Remember(JsonNode? models, string? claudeVersion)
     {

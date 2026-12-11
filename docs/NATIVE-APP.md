@@ -44,6 +44,15 @@ ClaudeDeck.exe (one process, one window)
   (`SessionsView.SendToClaude`). The header's buttons move into the same menu when the header is
   too narrow for them. After Plugins, MCP servers, Config or a bare Model or Effort opens a dialog in
   Claude Code, the items wait until the person types in the terminal or the status changes.
+- **The facts row's insights** (`Sessions/SessionsView.Insights.cs`, logic in Core). An "N subagents"
+  pill (hidden at 0) opens the subagents inspector: a 340 px column beside the terminal, which narrows
+  and refits (in a window under 1100 px wide it opens as a dialog). It is read-only, fed by
+  `SubagentReader` from the session's `subagents/` files. The Context fact shows
+  `124k / 1M (12%)` with a 48 x 5 bar (`ContextMeter`: amber from 70%, red from 90%) and a Compact
+  button from 70% while the session is idle, which confirms and then types `/compact` through
+  `SendToClaude`. The window's size comes from the session's launch model, the model list or a context already over 200k:
+  when nothing says, the count shows alone. Choosing the Tokens fact opens its breakdown
+  (`TokenBreakdown`).
 - **Update errors that suggest a command** (`MainWindow.ShowError`) show it on its own line with a
   Copy command button, and the notice stays until closed.
 - **One Claude Deck per data folder** (`Program.cs`): its sessions are its child processes and it
@@ -64,6 +73,8 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
   Markdown, TranscriptDoc, TranscriptExport   Claude's Markdown as blocks; a transcript to show and
                             search; a transcript as a .md or .txt file, and its last reply
+  Subagents, ContextMeter, TokenBreakdown   a session's subagents from their files; the context window
+                            reading and Compact thresholds; the Tokens fact's breakdown
   Timeline                  the change timeline: turns, diffs, restore, undo
   SettingsFiles, SettingsSchema, Plugins, McpConfig   Claude Code's settings, marketplaces, MCP servers
   Usage                     plan usage limits
@@ -77,7 +88,7 @@ src/ClaudeDeck.App/         the window
   PreferencesView, Palette, Tour, Instruments (usage meter, Claude Code watch), Attention
                             (notifications, taskbar icon), MascotIcons (the mascot's icons and the
                             title bar's sweat drops), Themes, Ui, Deck (shared services)
-  Controls/                 StatusLamp, PaneSplitter, TranscriptView (a conversation as it reads: Markdown,
+  Controls/                 StatusLamp, PaneSplitter, SubagentsPane (the inspector), TranscriptView (a conversation as it reads: Markdown,
                             find, tool rows; MarkdownRenderer draws the blocks)
   Themes/DesignTokens.xaml  every colour, size and text style
   Web/                      the terminal pane's page

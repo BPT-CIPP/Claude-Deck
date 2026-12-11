@@ -215,7 +215,13 @@
             <Border x:Name="FocusBar" Grid.Row="4" Background="{ThemeResource DeckBorderSubtleBrush}" />
 
             <Grid x:Name="Surface" Grid.Row="5">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
                 <Border x:Name="TerminalHost" />
+                <!-- The subagents inspector: its own column, so the terminal narrows and refits and nothing slides over it. -->
+                <c:SubagentsPane x:Name="Inspector" Grid.Column="1" Visibility="Collapsed" BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="1,0,0,0" />
                 <ListView x:Name="Transcript" SelectionMode="None" Visibility="Collapsed" Padding="16,8,16,16" AutomationProperties.Name="Conversation">
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="local:TranscriptLine">

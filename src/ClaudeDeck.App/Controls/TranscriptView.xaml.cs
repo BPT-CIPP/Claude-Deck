@@ -61,17 +61,38 @@ public sealed partial class TranscriptView : UserControl
 
     // ---- what the page gives it ----------------------------------------------------------------
     /// <summary>Shows the conversation from its start. With no items it says so.</summary>
-    public void SetItems(IReadOnlyList<TranscriptItem> items)
+    public void SetItems(IReadOnlyList<TranscriptItem> items) => SetItems(items, keepPosition: false);
+
+    /// <summary>
+    /// With <paramref name="keepPosition"/>, a conversation that is refreshed while it is read stays where the
+    /// reader is: a reader at the end follows the newest message, a reader higher up keeps the same place.
+    /// </summary>
+    public void SetItems(IReadOnlyList<TranscriptItem> items, bool keepPosition)
     {
+        var offset = Scroller.VerticalOffset;
+        var atEnd = Scroller.ScrollableHeight - offset <= 24;
         doc = new TranscriptDoc(items);
         loading = false;
         Turns.ItemsSource = doc.Entries;
-        Scroller.ChangeView(null, 0, null, disableAnimation: true);
+        if (!keepPosition) Scroller.ChangeView(null, 0, null, disableAnimation: true);
         Show();
+        if (keepPosition)
+        {
+            if (atEnd) ScrollToEnd();
+            else
+            {
+                // The list is laid out again after this call; put the reader back once it has been.
+                Scroller.ChangeView(null, offset, null, disableAnimation: true);
+                DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, offset, null, disableAnimation: true));
+            }
+        }
         // The find strip stays open across conversations, and looks again in the new one.
         if (FindStrip.Visibility == Visibility.Visible) Search(immediate: true);
         else Clear();
     }
+
+    /// <summary>Scrolls to the newest message (after <see cref="SetItems"/>, which starts at the top).</summary>
+    public void ScrollToEnd() => DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true));
 
     /// <summary>A reading in progress: the conversation is hidden behind a progress ring.</summary>
     public void SetLoading(bool value)
