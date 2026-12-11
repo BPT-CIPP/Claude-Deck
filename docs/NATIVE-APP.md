@@ -39,10 +39,39 @@ ClaudeDeck.exe (one process, one window)
   shows whether this path ran.
 - **Sessions started elsewhere** (Claude Code in any other terminal) are listed from their own
   status records, shown as a read-only transcript, and can be ended or continued in the window.
-- **The More menu's Claude Code items** (Model, Effort, Plugins, MCP servers, Config; also in a
+  An ended session with no screen left, and an outside one, show their conversation in the same
+  formatted reader History uses (`Controls/TranscriptView`: Markdown, find, collapsible tool rows),
+  with a progress ring while it is read, a note when only the latest 2,000 messages are shown, and
+  the reading position kept while a running outside session grows.
+- **Files dropped on a session's terminal** are copied into `<data folder>\attachments\<session
+  id>\` (`Attachments`: safe, never-overwriting names, 40 MB limit per file) and their quoted paths
+  are typed into the prompt as a bracketed paste, without Enter, so the person reads them before
+  sending. WebView2 takes drops for itself, so the window around it never sees them: native
+  `AllowDrop` on the pane was not used. The page (`Web/terminal.js`) listens for the drag events,
+  shows the overlay (a still dashed frame and a pill, set with `textContent`), and on a drop posts
+  the files with `chrome.webview.postMessageWithAdditionalObjects`; the host reads each file's path
+  from `WebMessageReceivedEventArgs.AdditionalObjects` (`CoreWebView2File.Path`) in
+  `TerminalPane.AttachDropped`. Checked with the browser's own drag events (a drag simulated
+  through the DevTools protocol, run by `tools/smoke-app.ps1 -Drop <file>`, which sets `CLAUDE_DECK_CAPTURE_DROP` for an unattended capture run only): the
+  overlay, the copy, the typed paste, the success toast and the too-large toast all worked. Not
+  checked: a real drag from File Explorer, which reaches the page through WebView2's own handling
+  of Windows drag and drop, and a file Windows builds on the fly (an Outlook attachment), which has
+  no path and is refused with a notice. An ended session's overlay reads "Resume this session to
+  drop files" and a drop there is answered with that notice (the page keeps the drop effect at copy so
+  the drop still arrives). The conversation reader of an ended or outside session takes drops natively
+  (`AllowDrop` on the surface, `SessionsView.OnSurfaceDragOver` and `OnSurfaceDrop`): the drag caption
+  and the notice say why nothing is attached. Names are claimed by creating the file (`CreateNew`),
+  so drops at the same moment never share or delete each other's copy. Dropped copies are kept until deleted by hand.
+- **Copy last reply, Export and Redraw screen** are in the More menu and the row menu. Copy last
+  reply and Export read the transcript (`TranscriptExport`, `History.ReadTranscriptWhole`), so they
+  work while Claude is busy and for an ended or outside session; Export uses the same save picker and
+  "Exported to <file>" notice as History (`ConversationExport`). Redraw screen
+  (`TerminalManager.Redraw`) nudges the console's size so Claude Code draws the whole screen: the
+  remedy for a screen with missing lines.
+- **The More menu's Claude Code items** (Model, Effort, Plugins, MCP servers, Config, Rewind; also in a
   row's right-click menu) type the matching slash command into an idle session of the window's own
   (`SessionsView.SendToClaude`). The header's buttons move into the same menu when the header is
-  too narrow for them. After Plugins, MCP servers, Config or a bare Model or Effort opens a dialog in
+  too narrow for them. After Plugins, MCP servers, Config, Rewind or a bare Model or Effort opens a dialog in
   Claude Code, the items wait until the person types in the terminal or the status changes.
 - **The facts row's insights** (`Sessions/SessionsView.Insights.cs`, logic in Core). An "N subagents"
   pill (hidden at 0) opens the subagents inspector: a 340 px column beside the terminal, which narrows
@@ -71,6 +100,7 @@ src/ClaudeDeck.Core/        logic, no window; every file has its tests
   Live                      every Claude session on the PC, by lane; notices; clearing old ended ones
   History, HistoryFolders   the transcript index and reader; History's folders, names and titles
   Trash, Folders            deleting a conversation (trash, Undo); full folder paths
+  Attachments               files dropped on a terminal: copied per session, safe names, 40 MB limit
   Markdown, TranscriptDoc, TranscriptExport   Claude's Markdown as blocks; a transcript to show and
                             search; a transcript as a .md or .txt file, and its last reply
   Subagents, ContextMeter, TokenBreakdown   a session's subagents from their files; the context window

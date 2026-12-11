@@ -878,37 +878,7 @@ public sealed partial class HistoryPage : UserControl
     {
         ErrorBar.IsOpen = false;
         var title = entry.Title ?? entry.Meta.Title ?? "Untitled conversation";
-        List<TranscriptItem> items;
-        try { items = await Task.Run(() => History.ReadTranscriptWhole(entry.Meta.File)); }
-        catch (IOException ex)
-        {
-            ShowError($"Couldn't read this conversation to export it: {ex.Message}");
-            return;
-        }
-        if (items.Count == 0)
-        {
-            ShowError("Nothing to export yet.");
-            return;
-        }
-        var picker = new FileSavePicker(App.WindowId)
-        {
-            SuggestedFileName = TranscriptExport.FileName(title),
-            SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
-            DefaultFileExtension = ".md",
-        };
-        picker.FileTypeChoices.Add("Markdown (*.md)", [".md"]);
-        picker.FileTypeChoices.Add("Plain text (*.txt)", [".txt"]);
-        if (await picker.PickSaveFileAsync() is not { } picked) return;
-        var plain = Path.GetExtension(picked.Path).Equals(".txt", StringComparison.OrdinalIgnoreCase);
-        var text = plain ? TranscriptExport.ToPlainText(title, items) : TranscriptExport.ToMarkdown(title, items);
-        var name = Path.GetFileName(picked.Path);
-        try { await File.WriteAllTextAsync(picked.Path, text, new System.Text.UTF8Encoding(false)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            ShowError($"Couldn't save {name}: {ex.Message} Pick another folder and export again.");
-            return;
-        }
-        Notice?.Invoke($"Exported to {name}", "Open folder", () => Deck.OpenFolder(Path.GetDirectoryName(picked.Path)));
+        await ConversationExport.Save(title, entry.Meta.File, ShowError, (message, action, run) => Notice?.Invoke(message, action, run));
     }
 
     private void PutBack(List<HistoryEntry> entries)

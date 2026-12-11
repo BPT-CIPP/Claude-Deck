@@ -214,7 +214,7 @@
 
             <Border x:Name="FocusBar" Grid.Row="4" Background="{ThemeResource DeckBorderSubtleBrush}" />
 
-            <Grid x:Name="Surface" Grid.Row="5">
+            <Grid x:Name="Surface" Grid.Row="5" AllowDrop="True" DragOver="OnSurfaceDragOver" Drop="OnSurfaceDrop">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -222,17 +222,7 @@
                 <Border x:Name="TerminalHost" />
                 <!-- The subagents inspector: its own column, so the terminal narrows and refits and nothing slides over it. -->
                 <c:SubagentsPane x:Name="Inspector" Grid.Column="1" Visibility="Collapsed" BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="1,0,0,0" />
-                <ListView x:Name="Transcript" SelectionMode="None" Visibility="Collapsed" Padding="16,8,16,16" AutomationProperties.Name="Conversation">
-                    <ListView.ItemTemplate>
-                        <DataTemplate x:DataType="local:TranscriptLine">
-                            <StackPanel Spacing="2" Margin="0,6,0,6">
-                                <TextBlock Text="{x:Bind Label}" Style="{StaticResource DeckLaneHeaderStyle}" />
-                                <TextBlock Text="{x:Bind Body}" FontFamily="{x:Bind Font}" FontSize="{x:Bind Size}" TextWrapping="Wrap" IsTextSelectionEnabled="True"
-                                           Foreground="{ThemeResource DeckTextPrimaryBrush}" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListView.ItemTemplate>
-                </ListView>
+                <c:TranscriptView x:Name="Transcript" AutomationProperties.Name="Conversation" Visibility="Collapsed" />
                 <StackPanel x:Name="Empty" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" MaxWidth="460">
                     <TextBlock x:Name="EmptyTitle" Text="No active sessions" Style="{StaticResource DeckSectionTitleStyle}" HorizontalAlignment="Center" />
                     <TextBlock x:Name="EmptyText" Style="{StaticResource DeckBodyStyle}" TextWrapping="Wrap" HorizontalTextAlignment="Center"

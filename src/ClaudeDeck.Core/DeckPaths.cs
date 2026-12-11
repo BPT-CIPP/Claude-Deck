@@ -35,4 +35,7 @@ public static class DeckPaths
         ?? Path.Combine(Env("LOCALAPPDATA") ?? Path.Combine(Home, "AppData", "Local"), "ClaudeDeck");
 
     public static string LogsDir() => Path.Combine(DataDir(), "logs");
+
+    /// <summary>Files dropped on a session's terminal are copied here, one folder per session.</summary>
+    public static string AttachmentsDir() => Path.Combine(DataDir(), "attachments");
 }

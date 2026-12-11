@@ -60,39 +60,45 @@ public sealed partial class TranscriptView : UserControl
     }
 
     // ---- what the page gives it ----------------------------------------------------------------
-    /// <summary>Shows the conversation from its start. With no items it says so.</summary>
-    public void SetItems(IReadOnlyList<TranscriptItem> items) => SetItems(items, keepPosition: false);
+    /// <summary>Where the conversation is scrolled to when new items are set.</summary>
+    public enum Start
+    {
+        /// <summary>The first message.</summary>
+        Top,
+        /// <summary>The newest message.</summary>
+        End,
+        /// <summary>Where it was (a conversation read again as it grows); at the end it stays at the end.</summary>
+        Keep,
+    }
 
-    /// <summary>
-    /// With <paramref name="keepPosition"/>, a conversation that is refreshed while it is read stays where the
-    /// reader is: a reader at the end follows the newest message, a reader higher up keeps the same place.
-    /// </summary>
-    public void SetItems(IReadOnlyList<TranscriptItem> items, bool keepPosition)
+    /// <summary>Shows the conversation; with <paramref name="keepPosition"/> a reader keeps their place as it is read again.</summary>
+    public void SetItems(IReadOnlyList<TranscriptItem> items, bool keepPosition) => SetItems(items, keepPosition ? Start.Keep : Start.Top);
+
+    /// <summary>Shows the conversation, from its start unless <paramref name="start"/> says otherwise. With no items it says so.</summary>
+    public void SetItems(IReadOnlyList<TranscriptItem> items, Start start = Start.Top)
     {
         var offset = Scroller.VerticalOffset;
-        var atEnd = Scroller.ScrollableHeight - offset <= 24;
+        var atEnd = Scroller.ScrollableHeight - offset < 8;
         doc = new TranscriptDoc(items);
         loading = false;
         Turns.ItemsSource = doc.Entries;
-        if (!keepPosition) Scroller.ChangeView(null, 0, null, disableAnimation: true);
         Show();
-        if (keepPosition)
-        {
-            if (atEnd) ScrollToEnd();
-            else
-            {
-                // The list is laid out again after this call; put the reader back once it has been.
-                Scroller.ChangeView(null, offset, null, disableAnimation: true);
-                DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, offset, null, disableAnimation: true));
-            }
-        }
+        if (start == Start.Top) Scroller.ChangeView(null, 0, null, disableAnimation: true);
+        else if (start == Start.End || atEnd) ScrollToEnd();
+        else Scroller.ChangeView(null, offset, null, disableAnimation: true);
         // The find strip stays open across conversations, and looks again in the new one.
         if (FindStrip.Visibility == Visibility.Visible) Search(immediate: true);
         else Clear();
     }
 
-    /// <summary>Scrolls to the newest message (after <see cref="SetItems"/>, which starts at the top).</summary>
-    public void ScrollToEnd() => DispatcherQueue.TryEnqueue(() => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true));
+    /// <summary>Scrolls to the newest message.</summary>
+    public void ScrollToEnd()
+    {
+        Scroller.UpdateLayout();
+        Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true);
+        // The height of a long conversation settles as its messages are measured: once more after that.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Scroller.ChangeView(null, Scroller.ScrollableHeight, null, disableAnimation: true));
+    }
 
     /// <summary>A reading in progress: the conversation is hidden behind a progress ring.</summary>
     public void SetLoading(bool value)

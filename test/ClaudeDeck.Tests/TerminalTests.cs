@@ -117,6 +117,32 @@ public class TerminalTests
     }
 
     [Fact]
+    public async Task Redraw_has_the_console_draw_its_whole_screen_again_for_the_viewer()
+    {
+        Box.SavePrefs(new JsonObject { ["claudePath"] = Box.RedrawClaude });
+        var terms = new TerminalManager(Path.Combine(Box.Root, "terminals-redraw-now.json"));
+        try
+        {
+            var term = terms.Create(new() { Mode = "new", Cwd = Box.Root, Name = "Redraw now" });
+            var viewer = new Viewer();
+            using var attached = terms.Attach(term.Id, viewer);
+            const string footer = "bypass permissions on";
+            int Drawn() => viewer.Text().Split(footer).Length - 1;
+            await Box.Until(() => Drawn() >= 1, 30000, "the footer");
+            var before = Drawn();
+            terms.Redraw(term.Id);
+            await Box.Until(() => Drawn() > before, 15000, "the footer drawn again after Redraw");
+            await terms.End(term.Id);
+            Assert.Throws<UserError>(() => terms.Redraw(term.Id)); // an ended session has no console to nudge
+            Assert.Throws<UserError>(() => terms.Redraw("nobody"));
+        }
+        finally
+        {
+            await terms.EndAll();
+        }
+    }
+
+    [Fact]
     public async Task A_screen_drawn_once_is_drawn_again_for_a_viewer_after_more_output_than_is_kept()
     {
         // The console writes only what changed. After more than the 512 KB kept, the oldest output
