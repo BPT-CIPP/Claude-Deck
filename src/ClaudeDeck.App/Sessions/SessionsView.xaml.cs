@@ -963,6 +963,8 @@ public sealed partial class SessionsView : UserControl
 internal sealed class UiState
 {
     public double ListWidth { get; set; } = 280;
+    /// <summary>History's list width.</summary>
+    public double HistoryListWidth { get; set; } = 400;
     /// <summary>The guided tour was shown, so it isn't again by itself.</summary>
     public bool TourSeen { get; set; }
     public bool RailCollapsed { get; set; }
@@ -970,7 +972,10 @@ internal sealed class UiState
 
     private static string FilePath => Path.Combine(DeckPaths.DataDir(), "window.json");
 
-    public static UiState Load() => JsonFiles.Read<UiState>(FilePath) ?? new UiState();
+    private static UiState? shared;
+
+    /// <summary>The window's one state, read once, so what Sessions and History each save is kept by the other.</summary>
+    public static UiState Load() => shared ??= JsonFiles.Read<UiState>(FilePath) ?? new UiState();
 
     public void Save()
     {
