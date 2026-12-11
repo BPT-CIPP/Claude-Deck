@@ -280,7 +280,7 @@ public sealed partial class SessionsView : UserControl
         await TrashAndRefocus(row.Id, refocus: (sender as Control)?.FocusState == FocusState.Keyboard);
     }
 
-    /// <summary>The row's trash can, and the keyboard back in the list when it was used from the keyboard (the row it was on is gone).</summary>
+    /// <summary>The row's trash can, and the keyboard back in the list when it was used from the keyboard (a removed row is gone; an ended one has moved to Ended).</summary>
     private async Task TrashAndRefocus(string id, bool refocus)
     {
         await TrashRow(id);
@@ -291,8 +291,9 @@ public sealed partial class SessionsView : UserControl
     private readonly HashSet<string> trashing = [];
 
     /// <summary>
-    /// What the row's trash can does, for the session as it is now (not as the row was drawn): an ended
-    /// session is removed from the list; an idle one of Claude Deck's own is ended and removed.
+    /// What the row's trash can does, for the session as it is now (not as the row was drawn). Closing a
+    /// session takes two steps: an idle one of Claude Deck's own is ended, as the header's End session
+    /// does it, and moves to Ended; an ended one is removed from the list.
     /// </summary>
     private async Task TrashRow(string id)
     {
@@ -304,8 +305,8 @@ public sealed partial class SessionsView : UserControl
                 case TrashKind.Remove:
                     RemoveSession(s);
                     break;
-                case TrashKind.EndAndRemove:
-                    await EndAndRemove(s);
+                case TrashKind.End:
+                    await EndSession(s);
                     break;
             }
         }
@@ -313,29 +314,6 @@ public sealed partial class SessionsView : UserControl
         {
             trashing.Remove(id);
         }
-    }
-
-    /// <summary>
-    /// An idle session of Claude Deck's own, ended and taken off the list. Ending a session keeps it listed
-    /// under Ended; ending it with <c>remove</c> lets the terminal go once Claude Code has exited, so the
-    /// session's id is gone afterwards. That is why the toast's Resume starts the conversation again from
-    /// its id, in History, instead of resuming the listed session as End's toast does.
-    /// </summary>
-    private async Task EndAndRemove(SessionView s)
-    {
-        var title = rows.GetValueOrDefault(s.Id)?.Title ?? "this session";
-        try
-        {
-            await Deck.Terminals.End(s.Id, remove: true);
-        }
-        catch (UserError) { return; /* it left the list meanwhile */ }
-        if (!RowTrash.HasConversation(s) || s.SessionId is not { } conversation)
-        {
-            Notice?.Invoke($"Ended and removed \"{title}\".", null, null);
-            return;
-        }
-        Notice?.Invoke($"Ended and removed \"{title}\". Its conversation is in History.", "Resume", () => Try(() =>
-            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = conversation, Name = s.Name, Color = s.Color }).Id, focus: true)));
     }
 
     private void OnRowContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
@@ -731,7 +709,16 @@ public sealed partial class SessionsView : UserControl
 
     private async Task EndSelected()
     {
-        if (Selected is not { State: "running" } s) return;
+        if (Selected is { State: "running" } s) await EndSession(s);
+    }
+
+    /// <summary>
+    /// Ends a running session and keeps it listed under Ended: the header's End session, Ctrl+W and the
+    /// idle row's trash can all do this. The selection stays where it is; an ended session that was
+    /// selected stays selected as its row moves to the Ended lane.
+    /// </summary>
+    private async Task EndSession(SessionView s)
+    {
         var title = rows.GetValueOrDefault(s.Id)?.Title ?? "this session";
         if (s.IsExternal)
         {

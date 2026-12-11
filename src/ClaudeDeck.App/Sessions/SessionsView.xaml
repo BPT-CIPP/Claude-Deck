@@ -129,7 +129,7 @@
                                 <TextBlock Grid.Column="1" Text="{x:Bind Since, Mode=OneWay}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center"
                                            HorizontalAlignment="Right" Opacity="{x:Bind SinceOpacity, Mode=OneWay}" />
                                 <!-- The trash can takes the time label's place on the row under the pointer, the selected row and the row
-                                     with keyboard focus; Ended and Idle rows of Claude Deck's own only. Ended: Remove. Idle: End and remove. -->
+                                     with keyboard focus; Ended and Idle rows of Claude Deck's own only. Ended: Remove. Idle: End session. -->
                                 <Button Grid.Column="1" Grid.RowSpan="2" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0"
                                         HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{x:Bind TrashVisibility, Mode=OneWay}"
                                         Click="OnTrashClick" Tapped="OnTrashTapped"
