@@ -60,6 +60,31 @@ public sealed class SessionRow(SessionView view) : INotifyPropertyChanged
     public Brush? Wash => Lamp == "needs-you" ? Themes.Brush("DeckWaitingWashBrush") : Lamp == "failed" ? Themes.Brush("DeckDiffDelWashBrush") : null;
     public double TitleOpacity => View.State == "running" ? 1 : 0.7;
 
+    // ---- the trash can: shown for the row under a mouse or pen, the selected row and the row with keyboard focus ----
+    private bool hover, focused, selected;
+
+    public bool Hover { get => hover; set => SetTrashState(ref hover, value); }
+    public bool Focused { get => focused; set => SetTrashState(ref focused, value); }
+    public bool Selected { get => selected; set => SetTrashState(ref selected, value); }
+
+    private void SetTrashState(ref bool field, bool value)
+    {
+        if (field == value) return;
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TrashVisibility)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(SinceOpacity)));
+    }
+
+    /// <summary>What the trash can does for this row's session as it is now (the row is reused as the session changes).</summary>
+    public TrashKind Trash => RowTrash.For(View);
+
+    public string TrashLabel => RowTrash.Label(Trash);
+    private bool TrashShown => Trash != TrashKind.None && (hover || focused || selected);
+    public Visibility TrashVisibility => TrashShown ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The time label gives its place to the trash can; the column keeps its width, so no text moves.</summary>
+    public double SinceOpacity => TrashShown ? 0 : 1;
+
     public void Update(SessionView view, ElementTheme theme, bool wide)
     {
         View = view;

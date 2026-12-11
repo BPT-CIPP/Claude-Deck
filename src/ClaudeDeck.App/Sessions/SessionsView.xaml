@@ -81,7 +81,8 @@
 
             <ListView x:Name="List" Grid.Row="3" SelectionMode="Single" IsItemClickEnabled="True"
                       ItemClick="OnRowClick" SelectionChanged="OnSelectionChanged" KeyDown="OnListKey"
-                      ContainerContentChanging="OnRowContainer" ContextRequested="OnRowContext" AutomationProperties.Name="Sessions">
+                      ContainerContentChanging="OnRowContainer" ContextRequested="OnRowContext" AutomationProperties.Name="Sessions"
+                      PointerEntered="OnListPointerEntered" PointerExited="OnListPointerExited" GotFocus="OnListGotFocus" LostFocus="OnListLostFocus">
                 <ListView.GroupStyle>
                     <GroupStyle HidesIfEmpty="True">
                         <GroupStyle.HeaderTemplate>
@@ -116,7 +117,8 @@
                             <Grid Grid.Column="2" VerticalAlignment="Center" ColumnSpacing="8" Visibility="{x:Bind WideVisibility, Mode=OneWay}">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
+                                    <!-- Wide enough for the trash can, so the title trims at the same place with or without it. -->
+                                    <ColumnDefinition Width="Auto" MinWidth="28" />
                                 </Grid.ColumnDefinitions>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -124,7 +126,16 @@
                                 </Grid.RowDefinitions>
                                 <TextBlock Text="{x:Bind Title, Mode=OneWay}" Style="{StaticResource DeckBodyStrongStyle}"
                                            Opacity="{x:Bind TitleOpacity, Mode=OneWay}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Grid.Column="1" Text="{x:Bind Since, Mode=OneWay}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{x:Bind Since, Mode=OneWay}" Style="{StaticResource DeckCaptionStyle}" VerticalAlignment="Center"
+                                           HorizontalAlignment="Right" Opacity="{x:Bind SinceOpacity, Mode=OneWay}" />
+                                <!-- The trash can takes the time label's place on the row under the pointer, the selected row and the row
+                                     with keyboard focus; Ended and Idle rows of Claude Deck's own only. Ended: Remove. Idle: End and remove. -->
+                                <Button Grid.Column="1" Grid.RowSpan="2" Width="28" Height="28" Padding="0" Background="Transparent" BorderThickness="0"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="{x:Bind TrashVisibility, Mode=OneWay}"
+                                        Click="OnTrashClick" Tapped="OnTrashTapped"
+                                        ToolTipService.ToolTip="{x:Bind TrashLabel, Mode=OneWay}" AutomationProperties.Name="{x:Bind TrashLabel, Mode=OneWay}">
+                                    <FontIcon Glyph="&#xE74D;" FontSize="14" />
+                                </Button>
                                 <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind SubLine, Mode=OneWay}"
                                            Style="{StaticResource DeckCaptionStyle}" TextTrimming="CharacterEllipsis" />
                             </Grid>

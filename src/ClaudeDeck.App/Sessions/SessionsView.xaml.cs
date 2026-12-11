@@ -224,14 +224,123 @@ public sealed partial class SessionsView : UserControl
 
     private void OnListKey(object sender, KeyRoutedEventArgs e)
     {
-        if (e.Key != VirtualKey.Enter || Selected is not { } s) return;
+        // Delete is the trash can's key: the selected row's, when it has one.
+        if (e.Key == VirtualKey.Delete && Selected is { } doomed && RowTrash.For(doomed) != TrashKind.None)
+        {
+            e.Handled = true;
+            _ = TrashAndRefocus(doomed.Id, refocus: true);
+            return;
+        }
+        // On the trash can itself, Enter presses it.
+        if (e.Key != VirtualKey.Enter || e.OriginalSource is Microsoft.UI.Xaml.Controls.Primitives.ButtonBase || Selected is not { } s) return;
         e.Handled = true;
         if (s.State != "running" && !s.IsExternal) OnPrimary(sender, e);
         else FocusSurface();
     }
 
+    // ---- the row's trash can -------------------------------------------------------------------
+    /// <summary>The row an element of the list belongs to (the row container and everything in it carry the row as their data).</summary>
+    private static SessionRow? RowOf(object? source) => (source as FrameworkElement)?.DataContext as SessionRow;
+
+    // The trash can follows a mouse or pen over the row. A touch has no hover, and a tap on a row selects it first.
+    private void OnListPointerEntered(object sender, PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType != Microsoft.UI.Input.PointerDeviceType.Touch && RowOf(e.OriginalSource) is { } row) row.Hover = true;
+    }
+
+    private void OnListPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource) is { } row) row.Hover = false;
+    }
+
+    private void OnListGotFocus(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(e.OriginalSource) is { } row) row.Focused = true;
+    }
+
+    private void OnListLostFocus(object sender, RoutedEventArgs e)
+    {
+        // Focus moving from the row to its trash can (or back) is still focus inside the row: ask once it has settled.
+        if (RowOf(e.OriginalSource) is not { } row) return;
+        DispatcherQueue.TryEnqueue(() =>
+            row.Focused = FocusManager.GetFocusedElement(XamlRoot) is DependencyObject now && ReferenceEquals(RowOf(now), row));
+    }
+
+    /// <summary>A click on the trash can is the whole action: it neither selects the row nor starts anything else.</summary>
+    private void OnTrashTapped(object sender, TappedRoutedEventArgs e) => e.Handled = true;
+
+    private async void OnTrashClick(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        await TrashAndRefocus(row.Id, refocus: (sender as Control)?.FocusState == FocusState.Keyboard);
+    }
+
+    /// <summary>The row's trash can, and the keyboard back in the list when it was used from the keyboard (the row it was on is gone).</summary>
+    private async Task TrashAndRefocus(string id, bool refocus)
+    {
+        await TrashRow(id);
+        if (refocus) FocusList();
+    }
+
+    /// <summary>Sessions whose trash can was used and have not left the list yet, so a second press does nothing.</summary>
+    private readonly HashSet<string> trashing = [];
+
+    /// <summary>
+    /// What the row's trash can does, for the session as it is now (not as the row was drawn): an ended
+    /// session is removed from the list; an idle one of Claude Deck's own is ended and removed.
+    /// </summary>
+    private async Task TrashRow(string id)
+    {
+        if (sessions.FirstOrDefault(x => x.Id == id) is not { } s || !trashing.Add(id)) return;
+        try
+        {
+            switch (RowTrash.For(s))
+            {
+                case TrashKind.Remove:
+                    RemoveSession(s);
+                    break;
+                case TrashKind.EndAndRemove:
+                    await EndAndRemove(s);
+                    break;
+            }
+        }
+        finally
+        {
+            trashing.Remove(id);
+        }
+    }
+
+    /// <summary>
+    /// An idle session of Claude Deck's own, ended and taken off the list. Ending a session keeps it listed
+    /// under Ended; ending it with <c>remove</c> lets the terminal go once Claude Code has exited, so the
+    /// session's id is gone afterwards. That is why the toast's Resume starts the conversation again from
+    /// its id, in History, instead of resuming the listed session as End's toast does.
+    /// </summary>
+    private async Task EndAndRemove(SessionView s)
+    {
+        var title = rows.GetValueOrDefault(s.Id)?.Title ?? "this session";
+        try
+        {
+            await Deck.Terminals.End(s.Id, remove: true);
+        }
+        catch (UserError) { return; /* it left the list meanwhile */ }
+        if (!RowTrash.HasConversation(s) || s.SessionId is not { } conversation)
+        {
+            Notice?.Invoke($"Ended and removed \"{title}\".", null, null);
+            return;
+        }
+        Notice?.Invoke($"Ended and removed \"{title}\". Its conversation is in History.", "Resume", () => Try(() =>
+            Select(Deck.Terminals.Create(new LaunchOptions { Cwd = s.Cwd ?? "", Mode = "resume", ResumeId = conversation, Name = s.Name, Color = s.Color }).Id, focus: true)));
+    }
+
     private void OnRowContainer(ListViewBase sender, ContainerContentChangingEventArgs args)
     {
+        // A recycled container is about to show another row: whatever the pointer was doing on this one is over.
+        if (args.InRecycleQueue)
+        {
+            if (args.Item is SessionRow old) old.Hover = false;
+            return;
+        }
         if (args.Item is not SessionRow row) return;
         AutomationProperties.SetName(args.ItemContainer, row.Narration);
         // In the lamps-only rail this is all the text a row has.
@@ -310,6 +419,8 @@ public sealed partial class SessionsView : UserControl
     // ---- the selected session ------------------------------------------------------------------
     private void ShowSelected()
     {
+        // The selected row shows its trash can.
+        foreach (var r in rows.Values) r.Selected = r.Id == selectedId;
         var s = Selected;
         var none = s is null;
         Header.Visibility = FactsRow.Visibility = none ? Visibility.Collapsed : Visibility.Visible;
@@ -639,7 +750,13 @@ public sealed partial class SessionsView : UserControl
 
     private void OnRemove(object sender, RoutedEventArgs e)
     {
-        if (Selected is { IsExternal: false } s && s.State != "running") Try(() => _ = Deck.Terminals.End(s.Id, remove: true));
+        if (Selected is { } s) RemoveSession(s);
+    }
+
+    /// <summary>An ended session of Claude Deck's own, off the list; its conversation stays in History. The header, the row menu and the row's trash can all do this.</summary>
+    private void RemoveSession(SessionView s)
+    {
+        if (s is { IsExternal: false } && s.State != "running") Try(() => _ = Deck.Terminals.End(s.Id, remove: true));
     }
 
     /// <summary>Ctrl+W: end the selected session if it runs, take it off the list if it has ended.</summary>

@@ -35,6 +35,10 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   their folders, **Show all** with search and a folder filter, and an entry in Ctrl+K.
 - **Drag conversations onto a folder heading** in History's Folders view; checked conversations
   move together, with Undo.
+- **A trash can on Ended and Idle session rows**, on the row under the pointer, the selected row
+  and the row with keyboard focus (also the Delete key). On an ended row it removes the session
+  from the list; on an idle row it ends the session and removes it, with a toast to **Resume**
+  it. Conversations stay in History.
 
 ### Changed
 - **History remembers the width of its list.**
