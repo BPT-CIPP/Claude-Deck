@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 
 namespace ClaudeDeck.App.SettingsViews;
 
@@ -59,8 +61,10 @@ public sealed partial class SettingsPage
         cliBusy = true;
         SetBusy(true);
         ErrorBar.IsOpen = ResultBar.IsOpen = false;
+        var place = PlaceInBody();
         ShowCommands();
         ShowBody();
+        place();
         try
         {
             var said = await Task.Run(work);
@@ -76,7 +80,11 @@ public sealed partial class SettingsPage
             SetBusy(false);
             ShowCommands();
         }
-        if (gen == loadGen) await Reload(gen);
+        if (gen == loadGen)
+        {
+            await Reload(gen);
+            if (gen == loadGen) place();
+        }
     }
 
     /// <summary>A table row: cells in fixed columns, with a hairline under it.</summary>
@@ -151,6 +159,34 @@ public sealed partial class SettingsPage
         if (gen != loadGen) return;
         ShowCommands();
         ShowBody();
+    }
+
+    /// <summary>
+    /// Notes the body's scroll position and the focused control (by its automation name). The returned
+    /// action puts both back on the rebuilt body, so a change from a list row leaves the user where they were.
+    /// </summary>
+    private Action PlaceInBody()
+    {
+        var offset = (Body.Child as ScrollViewer)?.VerticalOffset ?? 0;
+        var name = XamlRoot is null ? null : FocusManager.GetFocusedElement(XamlRoot) is DependencyObject focused ? AutomationProperties.GetName(focused) : null;
+        return () =>
+        {
+            if (Body.Child is not ScrollViewer scroller) return;
+            scroller.UpdateLayout();
+            scroller.ChangeView(null, offset, null, true);
+            if (!string.IsNullOrEmpty(name) && FindByName(scroller, name) is Control target && target.IsEnabled) target.Focus(FocusState.Programmatic);
+        };
+    }
+
+    private static DependencyObject? FindByName(DependencyObject root, string name)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is Control && AutomationProperties.GetName(child) == name) return child;
+            if (FindByName(child, name) is { } found) return found;
+        }
+        return null;
     }
 
     private void OnPluginTabChanged(SelectorBar sender, SelectorBarSelectionChangedEventArgs args)
@@ -230,7 +266,7 @@ public sealed partial class SettingsPage
         foreach (var plugin in list.Installed)
         {
             var toggle = new ToggleSwitch { IsOn = plugin.Enabled, OnContent = "On", OffContent = "Off", MinWidth = 0, IsEnabled = !cliBusy };
-            AutomationProperties.SetName(toggle, $"{plugin.Name} is on");
+            AutomationProperties.SetName(toggle, plugin.Name);
             var current = plugin;
             toggle.Toggled += (_, _) => _ = SetPluginEnabled(current, toggle.IsOn);
             var detail = string.Join(" · ", new[] { plugin.Marketplace, plugin.Version == "unknown" ? null : plugin.Version, plugin.Scope is null or "user" ? null : $"{plugin.Scope} scope" }.Where(d => !string.IsNullOrEmpty(d)));
