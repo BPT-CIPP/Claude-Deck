@@ -33,6 +33,7 @@ public sealed class Prefs
     public static readonly IReadOnlyDictionary<string, (int Least, int Most)> Ranges = new Dictionary<string, (int, int)>
     {
         ["clearEndedDays"] = (1, 365),
+        ["autoEndMinutes"] = (5, 7 * 24 * 60), // 5 minutes to 7 days
     };
 
     public static JsonObject Defaults() => new()
@@ -55,6 +56,9 @@ public sealed class Prefs
         ["showToolIcons"] = false,
         ["clearChatOnClear"] = true,
         ["showExternal"] = true,          // show Claude sessions running outside Claude Deck
+        ["autoEnd"] = false,              // end sessions of Claude Deck's own that have sat idle for autoEndMinutes (AutoEnd)
+        ["autoEndMinutes"] = 60,
+        ["autoEndCompact"] = false,       // send /compact first and end the session once Claude Code is done
         ["clearEnded"] = true,            // take ended sessions off the list once they've been ended a while
         ["clearEndedDays"] = 14,
         ["stopWhenClosed"] = true,

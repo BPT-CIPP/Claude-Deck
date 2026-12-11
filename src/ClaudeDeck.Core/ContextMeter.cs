@@ -66,6 +66,18 @@ public static partial class ContextMeter
     /// <summary>The Compact button shows at 70% or more, while the session is idle.</summary>
     public static bool ShowCompact(int? percent, bool idle) => idle && percent is >= WarnPercent;
 
+    /// <summary>
+    /// The least context worth compacting before an auto end: 10% of the standard window, 20,000
+    /// tokens. An assumption, not a measurement: below it the conversation is mostly Claude Code's own
+    /// starting context, which a summary cannot shrink, so the summarizing call would cost about what
+    /// it saves. It is a token count, not a share of the session's window, because what a resume
+    /// reads again costs the same on a 200k window and a 1M one.
+    /// </summary>
+    public const long CompactFloorTokens = StandardWindow / 10;
+
+    /// <summary>Whether a session's context is large enough for a compact to pay off. An unknown count is not.</summary>
+    public static bool WorthCompacting(long? tokens) => tokens is { } t && t >= CompactFloorTokens;
+
     /// <summary>A count as the window writes it: 950, 12.4k, 1M.</summary>
     public static string Count(long n) => n >= 1_000_000 ? $"{n / 1_000_000.0:0.#}M" : n >= 1000 ? $"{n / 1000.0:0.#}k" : n.ToString();
 

@@ -68,7 +68,11 @@ public sealed partial class SessionsView : UserControl
         terminal.Notice += (message, action, run) => Notice?.Invoke(message, action, run);
         terminal.DropError += message => ErrorNotice?.Invoke(message);
         // The person typing in the terminal takes over from whatever dialog a menu command opened.
-        terminal.UserInput += id => pickerOpen.Remove(id);
+        terminal.UserInput += id =>
+        {
+            pickerOpen.Remove(id);
+            autoEnd.NoteInput(id, Clock.Now()); // an idle session that is typed into is not idle any more
+        };
         terminal.TerminalFocusChanged += focused =>
         {
             terminalFocused = focused;
@@ -189,6 +193,7 @@ public sealed partial class SessionsView : UserControl
         CountsChanged?.Invoke(needsYou, working);
         if (awaited is { } wanting && rows.ContainsKey(wanting.Id)) Select(wanting.Id, wanting.Focus);
         else ShowSelected();
+        RunAutoEnd();
     }
 
     private static bool Matches(SessionView s, string filter) =>
@@ -793,41 +798,59 @@ public sealed partial class SessionsView : UserControl
     /// with Up; a second press would exit. Never Esc (Esc Esc on an empty prompt opens the rewind menu)
     /// and never Ctrl+S (it restores an old stash).
     /// </summary>
-    private async void SendToClaude(SessionView s, string command)
+    private async void SendToClaude(SessionView s, string command) => await SendToClaudeAsync(s, command);
+
+    /// <summary>
+    /// <see cref="SendToClaude"/>, telling whether the command was typed in. An automatic one (the
+    /// auto end's /compact) is not the person's doing: a refusal goes to the log instead of the error
+    /// bar, and the keyboard focus stays where it is.
+    /// </summary>
+    private async Task<bool> SendToClaudeAsync(SessionView s, string command, bool automatic = false)
     {
         void Refuse(string message)
         {
+            if (automatic)
+            {
+                Log.Write($"Auto end: {command} was not typed into {s.Id}: {message}");
+                return;
+            }
             ErrorBar.Message = message;
             ErrorBar.IsOpen = true;
         }
-        if (command.Any(char.IsControl)) { Refuse("That command has characters that can't be typed into Claude Code."); return; }
+        if (command.Any(char.IsControl)) { Refuse("That command has characters that can't be typed into Claude Code."); return false; }
         var now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? s; // it may have changed since the menu opened
-        if (ClaudeCodeBlock(now) is { } why) { Refuse(why); return; }
+        if (ClaudeCodeBlock(now) is { } why) { Refuse(why); return false; }
         sending.Add(s.Id);
         try
         {
-            ErrorBar.IsOpen = false;
+            if (!automatic) ErrorBar.IsOpen = false;
+            var begun = Clock.Now();
             Deck.Terminals.Write(s.Id, "\u0003");
             await Task.Delay(150);
             // The session may have gone busy, asked for a permission or ended while the delay ran.
             now = sessions.FirstOrDefault(x => x.Id == s.Id) ?? now;
             sending.Remove(s.Id);
-            if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return; }
+            if (ClaudeCodeBlock(now) is { } later) { Refuse(later); return false; }
+            // Keys the person typed during the pause are in the prompt now: the command would land behind them.
+            if (automatic && autoEnd.TypedSince(s.Id, begun)) { Refuse("something was typed into the session"); return false; }
             sending.Add(s.Id);
             Deck.Terminals.Write(s.Id, command + "\r");
+            // A command the person sent is activity too: an idle session they just changed is not idle.
+            if (!automatic) autoEnd.NoteInput(s.Id, Clock.Now());
             if (PickerCommands.Contains(command)) pickerOpen.Add(s.Id);
         }
         catch (UserError error)
         {
             Refuse(error.Message);
-            return;
+            return false;
         }
         finally
         {
             sending.Remove(s.Id);
         }
         // After the menu has closed, which would otherwise hand the keyboard back to its button.
-        if (Selected?.Id == s.Id) FocusSurface();
+        if (!automatic && Selected?.Id == s.Id) FocusSurface();
+        return true;
     }
 
     private void OnTagMenuOpening(object? sender, object e)
