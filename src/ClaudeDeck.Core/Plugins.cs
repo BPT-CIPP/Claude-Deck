@@ -304,3 +304,20 @@ public sealed class Plugins
         }
     }
 }
+
+/// <summary>How the Plugins page narrows what the marketplaces offer: by category and by words.</summary>
+public static class PluginBrowse
+{
+    /// <summary>The categories the plugins have, each once, sorted.</summary>
+    public static List<string> Categories(IEnumerable<AvailablePlugin> available) =>
+        available.Select(p => p.Category).OfType<string>().Where(c => c != "").Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+    /// <summary>The plugins in the category, when one is given, whose name, marketplace, category or description holds the text.</summary>
+    public static List<AvailablePlugin> Filter(IEnumerable<AvailablePlugin> available, string? category, string? query)
+    {
+        var text = (query ?? "").Trim();
+        return available.Where(p => (string.IsNullOrEmpty(category) || string.Equals(p.Category, category, StringComparison.OrdinalIgnoreCase))
+            && (text == "" || new[] { p.Name, p.Marketplace, p.Category, p.Description }.Any(f => f is not null && f.Contains(text, StringComparison.OrdinalIgnoreCase)))).ToList();
+    }
+}

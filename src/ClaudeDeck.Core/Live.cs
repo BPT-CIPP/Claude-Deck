@@ -50,6 +50,8 @@ public sealed record SessionView
     public long? ContextTokens { get; init; }
     /// <summary>The conversation's tokens, subagents included.</summary>
     public Tokens? Tokens { get; init; }
+    /// <summary>The part of <see cref="Tokens"/> the conversation's subagents used.</summary>
+    public Tokens? SubagentTokens { get; init; }
     public string? TranscriptStamp { get; init; }
 
     public bool IsExternal => Kind == "external";
@@ -243,6 +245,7 @@ public sealed partial class Live : IDisposable
         {
             TranscriptStamp = history.Stamp(sessionId),
             Tokens = history.TokensFor(sessionId),
+            SubagentTokens = history.SubagentTokensFor(sessionId),
             Title = meta?.Title,
             LastPrompt = meta?.LastPrompt,
             GitBranch = meta?.GitBranch,

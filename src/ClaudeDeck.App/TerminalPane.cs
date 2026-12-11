@@ -36,6 +36,12 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
     /// <summary>The terminal took or gave up the keyboard.</summary>
     public event Action<bool>? TerminalFocusChanged;
 
+    /// <summary>Something to tell the person in passing (a drop attached or refused), with (optionally) one thing they can do about it.</summary>
+    public event Action<string, string?, Action?>? Notice;
+
+    /// <summary>A drop that was refused or failed: shown as an error notice, so it is announced and not mistaken for a passing note.</summary>
+    public event Action<string>? DropError;
+
     public TerminalPane(TerminalManager terms)
     {
         this.terms = terms;
@@ -66,7 +72,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
         // The page is Claude Deck's own and stays there.
         core.NavigationStarting += (_, e) => { if (new Uri(e.Uri).Host != Host) e.Cancel = true; };
         core.NewWindowRequested += (_, e) => e.Handled = true;
-        core.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson);
+        core.WebMessageReceived += (_, e) => OnPageMessage(e.WebMessageAsJson, e.AdditionalObjects);
         core.Navigate($"https://{Host}/terminal.html");
     }
 
@@ -101,9 +107,14 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
         {
             ["t"] = "look", ["background"] = background, ["foreground"] = foreground, ["cursor"] = cursor,
             ["selection"] = selection, ["font"] = font, ["cursorBlink"] = cursorBlink,
+            ["accent"] = Hex("DeckAccentBrush", "#005FB8"), ["accentText"] = Hex("DeckAccentTextBrush", "#FFFFFF"),
         };
         if (pageReady) Send((JsonObject)look.DeepClone());
     }
+
+    /// <summary>A token brush as #rrggbb, for the page.</summary>
+    private static string Hex(string key, string fallback) =>
+        Themes.Brush(key) is Microsoft.UI.Xaml.Media.SolidColorBrush { Color: var c } ? $"#{c.R:X2}{c.G:X2}{c.B:X2}" : fallback;
 
     /// <summary>Saves the pane as a PNG (what the page drew), for checking it by eye.</summary>
     public async Task Capture(string file)
@@ -118,7 +129,7 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
     }
 
     // ---- from the page -------------------------------------------------------------------------
-    private void OnPageMessage(string json)
+    private void OnPageMessage(string json, IReadOnlyList<object>? extras = null)
     {
         try
         {
@@ -130,6 +141,10 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
                     pageReady = true;
                     if (look is not null) Send((JsonObject)look.DeepClone());
                     Attach();
+                    if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP"))) _ = DropForCapture();
+                    break;
+                case "drop":
+                    _ = AttachDropped(message["names"]?.AsArray().Select(n => n?.GetValue<string>() ?? "").ToList() ?? [], extras);
                     break;
                 case "input" when id is not null:
                 {
@@ -157,6 +172,71 @@ public sealed class TerminalPane : UserControl, ITerminalViewer
         }
         catch (UserError) { /* the session ended as the key was typed */ }
         catch (Exception ex) { Log.Write($"Terminal pane: {ex.Message}"); }
+    }
+
+    // ---- files dropped on the pane ---------------------------------------------------------------
+    // WebView2 takes drops for itself: the window never sees them, so the page does (Web/terminal.js)
+    // and posts the dropped files with the message, which is how the host gets their paths.
+
+    /// <summary>
+    /// Copies the dropped files into the session's attachments folder and types their quoted paths into
+    /// the prompt as pasted text, for the person to read before pressing Enter. A drop on a session that
+    /// has ended, a file that is too large or one that can't be read is told in a notice of its own.
+    /// </summary>
+    private async Task AttachDropped(List<string> names, IReadOnlyList<object>? dropped)
+    {
+        var id = shownId;
+        if (id is null) return;
+        if (terms.Find(id) is not { State: "running" })
+        {
+            DropError?.Invoke("Resume this session to drop files.");
+            return;
+        }
+        var files = dropped?.OfType<CoreWebView2File>().Select(f => f.Path).ToList() ?? [];
+        // A drop with no path (a file Windows builds on the fly, such as an Outlook attachment) has nothing to copy.
+        var unreadable = Enumerable.Range(0, Math.Max(names.Count, files.Count)).Where(i => i >= files.Count || string.IsNullOrEmpty(files[i]))
+            .Select(i => new RefusedFile(i < names.Count && names[i] != "" ? names[i] : "A dropped item", RefusedWhy.Unreadable)).ToList();
+        var result = await Task.Run(() => Attachments.Copy(id, files.Where(f => !string.IsNullOrEmpty(f))));
+        result = new AttachResult(result.Attached, result.Refused.Concat(unreadable).ToList());
+        if (Attachments.AttachedLine(result) is { } line)
+        {
+            if (shownId == id && terms.Find(id) is { State: "running" })
+            {
+                Send(new JsonObject { ["t"] = "paste", ["text"] = result.Typed });
+                FocusTerminal();
+                Notice?.Invoke(line, null, null);
+            }
+            else DropError?.Invoke($"{line}, but the session changed before its path could be typed. Drop the files again.");
+        }
+        foreach (var refusal in Attachments.RefusedLines(result)) DropError?.Invoke(refusal);
+    }
+
+    /// <summary>
+    /// For tools\smoke-app.ps1 -Drop (an unattended capture run only): with CLAUDE_DECK_CAPTURE_DROP set to a file, drags it over the pane (the
+    /// drop overlay shows) and, unless the value starts with "over:", drops it, through the browser's
+    /// own drag events (the Windows drag and drop that hands a drop to WebView2 is not exercised).
+    /// </summary>
+    private async Task DropForCapture()
+    {
+        try
+        {
+            var value = Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP") ?? "";
+            var over = value.StartsWith("over:", StringComparison.Ordinal);
+            var files = value[(over ? 5 : 0)..].Split('|', StringSplitOptions.RemoveEmptyEntries);
+            await Task.Delay(TimeSpan.FromSeconds(int.TryParse(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_DROP_AFTER"), out var wait) ? wait : 6));
+            var core = web.CoreWebView2!;
+            string Event(string type) => new JsonObject
+            {
+                ["type"] = type, ["x"] = 400, ["y"] = 300,
+                ["data"] = new JsonObject { ["items"] = new JsonArray(), ["files"] = new JsonArray(files.Select(f => (JsonNode)f).ToArray()), ["dragOperationsMask"] = 1 },
+            }.ToJsonString();
+            await core.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent", Event("dragEnter"));
+            await core.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent", Event("dragOver"));
+            if (over) return;
+            await Task.Delay(1500);
+            await core.CallDevToolsProtocolMethodAsync("Input.dispatchDragEvent", Event("drop"));
+        }
+        catch (Exception ex) { Log.Write($"Capture drop: {ex.Message}"); }
     }
 
     private async Task Paste()

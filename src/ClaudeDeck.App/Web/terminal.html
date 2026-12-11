@@ -9,10 +9,20 @@
 <style>
   html, body { height: 100%; margin: 0; background: #1a1f1d; overflow: hidden; }
   #box { position: absolute; inset: 8px 4px 4px 10px; }
+  /* Shown while files are dragged over the pane: a still dashed frame and a pill, never animated. */
+  :root { --accent: #005fb8; --accent-text: #ffffff; --muted: #888888; --bg: #1a1f1d; }
+  #drop { position: absolute; inset: 6px; z-index: 10; display: flex; align-items: center; justify-content: center;
+          border: 2px dashed var(--accent); border-radius: 6px; background: rgba(128, 128, 128, 0.10); pointer-events: none; }
+  #drop[hidden] { display: none; }
+  #drop.refused { border-color: var(--muted); }
+  #dropText { padding: 8px 16px; border-radius: 6px; background: var(--accent); color: var(--accent-text);
+              font: 600 14px "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  #drop.refused #dropText { background: var(--muted); color: var(--bg); }
 </style>
 </head>
 <body>
 <div id="box" aria-label="Terminal"></div>
+<div id="drop" hidden><span id="dropText"></span></div>
 <script src="xterm/xterm.js"></script>
 <script src="xterm/addon-fit.js"></script>
 <script src="terminal.js"></script>

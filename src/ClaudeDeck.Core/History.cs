@@ -78,7 +78,7 @@ public sealed class Conversation
 }
 
 /// <summary>One line of a readable conversation: a prompt, some of Claude's text, or a tool call.</summary>
-public sealed record TranscriptItem(string Kind, string? Text = null, int Images = 0, string? Name = null, string? Detail = null, long? Ts = null);
+public sealed record TranscriptItem(string Kind, string? Text = null, int Images = 0, string? Name = null, string? Detail = null, long? Ts = null, string? Body = null);
 
 /// <summary>
 /// Reads Claude Code's transcripts (~/.claude/projects/&lt;project&gt;/&lt;sessionId&gt;.jsonl).
@@ -107,18 +107,18 @@ public static partial class History
 
     public static string Clip(string text, int max) => text.Length > max ? text[..(max - 1)] + "…" : text;
 
-    private static string? Text(JsonElement o, string name) =>
+    internal static string? Text(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
-    private static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+    internal static bool Flag(JsonElement o, string name) => o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
 
     private static long Count(JsonElement o, string name) =>
         o.ValueKind == JsonValueKind.Object && o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var n) ? (long)n : 0;
 
-    private static long? Time(JsonElement o) =>
+    internal static long? Time(JsonElement o) =>
         Text(o, "timestamp") is { } stamp && DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var t) ? t.ToUnixTimeMilliseconds() : null;
 
-    private static Tokens UsageTokens(JsonElement usage) => new()
+    internal static Tokens UsageTokens(JsonElement usage) => new()
     {
         Input = Count(usage, "input_tokens"),
         Output = Count(usage, "output_tokens"),
@@ -127,7 +127,7 @@ public static partial class History
     };
 
     /// <summary>Local command output (for example /context) is an assistant record with a model like &lt;synthetic&gt;.</summary>
-    private static bool RealUsage(JsonElement message, out JsonElement usage)
+    internal static bool RealUsage(JsonElement message, out JsonElement usage)
     {
         usage = default;
         if (!message.TryGetProperty("usage", out usage) || usage.ValueKind != JsonValueKind.Object) return false;
@@ -352,16 +352,61 @@ public static partial class History
         return files;
     }
 
-    private static string ToolDetail(JsonElement input)
+    /// <summary>What a tool call was given, as its first recognised field holds it (not yet flattened or cut).</summary>
+    private static string ToolValue(JsonElement input)
     {
         if (input.ValueKind != JsonValueKind.Object) return "";
         foreach (var name in new[] { "command", "file_path", "pattern", "path", "url", "description", "query", "prompt", "skill" })
         {
             if (!input.TryGetProperty(name, out var v)) continue;
             var value = v.ValueKind == JsonValueKind.String ? v.GetString()! : v.ValueKind is JsonValueKind.Null or JsonValueKind.False ? "" : v.ToString();
-            if (value != "") return Clip(Spaces().Replace(value, " ").Trim(), 160);
+            if (value != "") return value;
         }
         return "";
+    }
+
+    private const int BodyMax = 4000;
+
+    /// <summary>Adds what one transcript record says to <paramref name="items"/>. With <paramref name="whole"/>, nothing is cut.</summary>
+    private static void AddRecord(JsonElement o, List<TranscriptItem> items, bool whole, bool sidechain = false)
+    {
+        if (!sidechain && Flag(o, "isSidechain")) return;
+        var ts = Time(o);
+        var type = Text(o, "type");
+        if (!o.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
+        if (type == "user" && !Flag(o, "isMeta"))
+        {
+            if (PromptText(message) is { } text) items.Add(new TranscriptItem("user", whole ? text : Clip(text, 6000), ImageCount(message), Ts: ts));
+        }
+        else if (type == "assistant" && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var block in content.EnumerateArray())
+            {
+                var kind = Text(block, "type");
+                if (kind == "text" && Text(block, "text") is { } said && said.Trim() != "")
+                    items.Add(new TranscriptItem("assistant", whole ? said.Trim() : Clip(said.Trim(), 8000), Ts: ts));
+                else if (kind == "tool_use")
+                {
+                    var raw = block.TryGetProperty("input", out var input) ? ToolValue(input) : "";
+                    var flat = Spaces().Replace(raw, " ").Trim();
+                    var detail = whole ? flat : Clip(flat, 160);
+                    // The line is flattened and cut for the row; the body keeps the line breaks for the expanded view.
+                    var body = raw.Trim() == detail ? null : whole ? raw.Trim() : Clip(raw.Trim(), BodyMax);
+                    items.Add(new TranscriptItem("tool", Name: Text(block, "name") ?? "tool", Detail: detail, Ts: ts, Body: body));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The whole conversation as written, for export: no message is cut, no tool call is shortened,
+    /// and the read is not cached.
+    /// </summary>
+    public static List<TranscriptItem> ReadTranscriptWhole(string file)
+    {
+        var items = new List<TranscriptItem>();
+        ReadRecords(file, 0, new FileInfo(file).Length, o => AddRecord(o, items, whole: true));
+        return items;
     }
 
     private sealed class Reading
@@ -376,6 +421,21 @@ public static partial class History
 
     private static readonly Dictionary<string, Reading> Readings = [];
     private static long readingClock;
+
+    /// <summary>
+    /// The last messages of a subagent's own transcript (its instructions, text and tool calls). Every
+    /// record in it is a sidechain record, which <see cref="ReadTranscript"/> leaves out.
+    /// </summary>
+    public static List<TranscriptItem> ReadSubagentTranscript(string file, int limit = 60)
+    {
+        var items = new List<TranscriptItem>();
+        ReadRecords(file, 0, new FileInfo(file).Length, o =>
+        {
+            AddRecord(o, items, whole: false, sidechain: true);
+            if (items.Count > limit * 2) items.RemoveRange(0, items.Count - limit);
+        });
+        return items.TakeLast(limit).ToList();
+    }
 
     /// <summary>
     /// A readable conversation: prompts, Claude's text, and one-line tool calls. Thinking is left
@@ -399,23 +459,7 @@ public static partial class History
             var items = grown ? hit!.Items : [];
             var offset = ReadRecords(file, grown ? hit!.Offset : 0, info.Length, o =>
             {
-                if (Flag(o, "isSidechain")) return;
-                var ts = Time(o);
-                var type = Text(o, "type");
-                if (!o.TryGetProperty("message", out var message) || message.ValueKind != JsonValueKind.Object) return;
-                if (type == "user" && !Flag(o, "isMeta"))
-                {
-                    if (PromptText(message) is { } text) items.Add(new TranscriptItem("user", Clip(text, 6000), ImageCount(message), Ts: ts));
-                }
-                else if (type == "assistant" && message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Array)
-                {
-                    foreach (var block in content.EnumerateArray())
-                    {
-                        var kind = Text(block, "type");
-                        if (kind == "text" && Text(block, "text") is { } said && said.Trim() != "") items.Add(new TranscriptItem("assistant", Clip(said.Trim(), 8000), Ts: ts));
-                        else if (kind == "tool_use") items.Add(new TranscriptItem("tool", Name: Text(block, "name") ?? "tool", Detail: block.TryGetProperty("input", out var input) ? ToolDetail(input) : "", Ts: ts));
-                    }
-                }
+                AddRecord(o, items, whole: false);
                 if (items.Count > keep * 2) items.RemoveRange(0, items.Count - keep);
             });
             Readings[file] = new Reading { Stamp = stamp, Size = info.Length, Offset = offset, Keep = keep, Items = items, Used = ++readingClock };
@@ -580,6 +624,18 @@ public sealed class HistoryIndex
         {
             if (!bySession.TryGetValue(sessionId, out var file)) return null;
             var total = files[file].Meta.Tokens.Copy();
+            foreach (var entry in subFiles.Values.Where(e => e.Meta.SessionId == sessionId)) total.Add(entry.Meta.Tokens);
+            return total;
+        }
+    }
+
+    /// <summary>What the conversation's subagents used (as far as RefreshSubagents has read them): the part of <see cref="TokensFor"/> that isn't the main conversation's.</summary>
+    public Tokens? SubagentTokensFor(string sessionId)
+    {
+        lock (sync)
+        {
+            if (!bySession.ContainsKey(sessionId)) return null;
+            var total = new Tokens();
             foreach (var entry in subFiles.Values.Where(e => e.Meta.SessionId == sessionId)) total.Add(entry.Meta.Tokens);
             return total;
         }

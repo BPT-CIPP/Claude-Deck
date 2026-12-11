@@ -401,6 +401,20 @@ public sealed class TerminalManager
         });
     }
 
+    /// <summary>
+    /// Has the console and Claude Code draw the session's whole screen again (a nudge of the console's
+    /// size, see <see cref="Repaint"/>): the way to fill in a screen that shows missing lines.
+    /// </summary>
+    public void Redraw(string id)
+    {
+        lock (sync)
+        {
+            var term = Get(id);
+            if (term.Pty is null) throw new UserError("This terminal has ended. Resume it first.", 409);
+            Repaint(term);
+        }
+    }
+
     private sealed class Detach(Action action) : IDisposable
     {
         public void Dispose() => action();

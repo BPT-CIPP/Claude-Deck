@@ -182,3 +182,38 @@ public class PluginsTests
         Assert.Null(calls[1].Cwd);
     }
 }
+
+public class PluginBrowseTests
+{
+    private static readonly AvailablePlugin[] Offered =
+    [
+        new("a@m1", "alpha", "m1", "Lints PowerShell", "development", null),
+        new("b@m1", "beta", "m1", "Backs up databases", "database", 12),
+        new("c@m2", "gamma", "m2", "Another linter", "Development", null),
+        new("d@m2", "delta", "m2", "No category here", null, null),
+    ];
+
+    [Fact]
+    public void Lists_each_category_once_sorted_and_ignores_plugins_without_one()
+    {
+        Assert.Equal(["database", "development"], PluginBrowse.Categories(Offered));
+    }
+
+    [Fact]
+    public void Filters_by_category_ignoring_case()
+    {
+        Assert.Equal(["alpha", "gamma"], PluginBrowse.Filter(Offered, "development", null).Select(p => p.Name));
+        Assert.Equal(4, PluginBrowse.Filter(Offered, null, null).Count);
+        Assert.Equal(4, PluginBrowse.Filter(Offered, "", "  ").Count);
+    }
+
+    [Fact]
+    public void Filters_by_words_in_the_name_marketplace_category_or_description()
+    {
+        Assert.Equal(["alpha", "gamma"], PluginBrowse.Filter(Offered, null, "LINT").Select(p => p.Name));
+        Assert.Equal(["gamma", "delta"], PluginBrowse.Filter(Offered, null, "m2").Select(p => p.Name));
+        Assert.Equal(["beta"], PluginBrowse.Filter(Offered, null, "database").Select(p => p.Name));
+        Assert.Equal(["beta"], PluginBrowse.Filter(Offered, "database", "back").Select(p => p.Name));
+        Assert.Empty(PluginBrowse.Filter(Offered, "database", "lint"));
+    }
+}

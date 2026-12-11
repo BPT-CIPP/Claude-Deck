@@ -9,9 +9,6 @@ using Windows.System;
 
 namespace ClaudeDeck.App.Sessions;
 
-/// <summary>One line of a conversation read from its transcript, for a session with no screen to show.</summary>
-public sealed record TranscriptLine(string Label, string Body, FontFamily Font, double Size);
-
 /// <summary>
 /// The Sessions view: the list of sessions by lane, and the selected one in full. A session of
 /// Claude Deck's own shows Claude Code's interface in the terminal pane; one started elsewhere,
@@ -51,6 +48,9 @@ public sealed partial class SessionsView : UserControl
     /// <summary>Something to tell the person in passing, with (optionally) one thing they can do about it.</summary>
     public event Action<string, string?, Action?>? Notice;
 
+    /// <summary>Something that went wrong, told as an error notice.</summary>
+    public event Action<string>? ErrorNotice;
+
     /// <summary>A key the window keeps for itself was pressed in the terminal.</summary>
     public event Action<string>? Shortcut;
 
@@ -65,6 +65,8 @@ public sealed partial class SessionsView : UserControl
         terminal = new TerminalPane(Deck.Terminals);
         TerminalHost.Child = terminal;
         terminal.Shortcut += key => Shortcut?.Invoke(key);
+        terminal.Notice += (message, action, run) => Notice?.Invoke(message, action, run);
+        terminal.DropError += message => ErrorNotice?.Invoke(message);
         // The person typing in the terminal takes over from whatever dialog a menu command opened.
         terminal.UserInput += id => pickerOpen.Remove(id);
         terminal.TerminalFocusChanged += focused =>
@@ -74,6 +76,7 @@ public sealed partial class SessionsView : UserControl
             ShowFocusBar();
         };
 
+        InitInsights();
         Header.SizeChanged += (_, _) => UpdateHeaderFit();
         // The list gives up width before the session pane drops below its floor.
         SizeChanged += (_, _) => ApplyListWidth();
@@ -319,6 +322,8 @@ public sealed partial class SessionsView : UserControl
             EmptyClear.Visibility = filtered ? Visibility.Visible : Visibility.Collapsed;
             TerminalHost.Visibility = Transcript.Visibility = Visibility.Collapsed;
             Strip.IsOpen = false;
+            insightsSession = null;
+            ApplyInspector();
             terminal.Show(null);
             return;
         }
@@ -354,7 +359,11 @@ public sealed partial class SessionsView : UserControl
         Transcript.Visibility = screen ? Visibility.Collapsed : Visibility.Visible;
         terminal.Show(screen ? s.Id : null);
         if (!screen) ShowTranscript(s);
-        else transcriptShown = null;
+        else if (transcriptShown is not null)
+        {
+            transcriptShown = transcriptSession = null;
+            Transcript.Reset();
+        }
 
         var (message, severity) = s switch
         {
@@ -475,7 +484,9 @@ public sealed partial class SessionsView : UserControl
 
     private void ShowFacts(SessionView s)
     {
+        if (!FactsChanged(s)) return;
         Facts.Children.Clear();
+        AddSubagentsFact(s);
         void Fact(string label, string? value, bool code = false, string? copy = null)
         {
             if (string.IsNullOrEmpty(value)) return;
@@ -497,35 +508,10 @@ public sealed partial class SessionsView : UserControl
         Fact("Branch", s.GitBranch, code: true);
         Fact("ID", s.SessionId?[..8], code: true, copy: s.SessionId);
         Fact("Model", s.Model, code: true);
-        Fact("Context", s.ContextTokens is { } context ? Deck.Count(context) : null);
+        AddContextFact(s);
         Fact("Cost", s.CostUSD is { } cost ? $"${cost:0.00}" : null);
-        Fact("Tokens", s.Tokens is { Total: > 0 } tokens ? Deck.Count(tokens.Total) : null);
+        AddTokensFact(s);
         Fact("Prompts", s.UserTurns > 0 ? s.UserTurns.ToString() : null);
-    }
-
-    private async void ShowTranscript(SessionView s)
-    {
-        var key = $"{s.Id}:{s.TranscriptStamp}";
-        if (transcriptShown == key) return;
-        transcriptShown = key;
-        var file = s.SessionId is null ? null : Deck.History.FileFor(s.SessionId);
-        List<TranscriptItem> items = [];
-        if (file is not null)
-        {
-            try { items = await Task.Run(() => History.ReadTranscript(file, 150)); } catch (IOException) { /* being written; the next change reads it */ }
-        }
-        if (transcriptShown != key) return; // another session was picked meanwhile
-        var text = (FontFamily)Application.Current.Resources["DeckTextFontFamily"];
-        var mono = (FontFamily)Application.Current.Resources["DeckCodeFontFamily"];
-        Transcript.ItemsSource = items.Count == 0
-            ? [new TranscriptLine("", "No conversation to show yet.", text, 14)]
-            : items.Select(item => item.Kind switch
-            {
-                "user" => new TranscriptLine("You", item.Text + (item.Images > 0 ? $"  [{item.Images} image{(item.Images == 1 ? "" : "s")}]" : ""), text, 14),
-                "assistant" => new TranscriptLine("Claude", item.Text ?? "", text, 14),
-                _ => new TranscriptLine(item.Name ?? "Tool", item.Detail ?? "", mono, 12),
-            }).ToList();
-        if (items.Count > 0) Transcript.ScrollIntoView(((List<TranscriptLine>)Transcript.ItemsSource)[^1]);
     }
 
     /// <summary>Into the selected session: Claude Code's keyboard when it has a screen, its main button otherwise.</summary>
@@ -683,6 +669,9 @@ public sealed partial class SessionsView : UserControl
         if (Selected is not { } s) return;
         FillMenu(MoreMenu.Items, s, hide: hidden, primary: false);
         MoreMenu.Items.Add(new MenuFlyoutSeparator());
+        // The inspector stays reachable when "Hide details" has taken the facts row (and its pill) away.
+        var count = insightsSession == s.Id ? subagents.Count : 0;
+        MoreMenu.Items.Add(Ui.MenuItem(inspectorOpen ? "Hide subagents" : count > 0 ? $"Subagents ({count})" : "Subagents", ToggleInspector, glyph: ""));
         MoreMenu.Items.Add(Ui.MenuItem(state.DetailsHidden ? "Show details" : "Hide details", ToggleDetails, glyph: ""));
     }
 
@@ -731,6 +720,7 @@ public sealed partial class SessionsView : UserControl
         Item("Copy session ID", () => Deck.Copy(s.SessionId!), s.SessionId is not null);
         items.Add(new MenuFlyoutSeparator());
         AddClaudeCodeItems(items, s);
+        AddConversationItems(items, s);
         var ended = sessions.Count(x => !x.IsExternal && x.State != "running");
         if (ended > 0)
         {
@@ -756,12 +746,12 @@ public sealed partial class SessionsView : UserControl
     private readonly HashSet<string> pickerOpen = [];
 
     /// <summary>The commands that open a dialog (or a picker, without an argument) in Claude Code.</summary>
-    private static readonly string[] PickerCommands = ["/plugin", "/mcp", "/config", "/model", "/effort"];
+    private static readonly string[] PickerCommands = ["/plugin", "/mcp", "/config", "/model", "/effort", "/rewind"];
 
     /// <summary>A model id that is safe to type after "/model ": letters, digits and . _ : / - [ ] only.</summary>
     private static readonly System.Text.RegularExpressions.Regex SafeModelId = new(@"^[A-Za-z0-9][A-Za-z0-9._:/\-\[\]]*$");
 
-    /// <summary>The Model, Effort, Plugins, MCP servers and Config items. Each types a slash command into the session's Claude Code.</summary>
+    /// <summary>The Model, Effort, Plugins, MCP servers, Config and Rewind items. Each types a slash command into the session's Claude Code.</summary>
     private void AddClaudeCodeItems(IList<MenuFlyoutItemBase> items, SessionView s)
     {
         var why = ClaudeCodeBlock(s);
@@ -792,6 +782,8 @@ public sealed partial class SessionsView : UserControl
         items.Add(Ui.MenuItem("Plugins...", () => SendToClaude(s, "/plugin"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("MCP servers...", () => SendToClaude(s, "/mcp"), ok, whyDisabled: why));
         items.Add(Ui.MenuItem("Config...", () => SendToClaude(s, "/config"), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("Compact", () => _ = CompactAsync(s), ok, whyDisabled: why));
+        items.Add(Ui.MenuItem("Rewind...", () => SendToClaude(s, "/rewind"), ok, whyDisabled: why));
     }
 
     /// <summary>
@@ -921,7 +913,7 @@ public sealed partial class SessionsView : UserControl
     private void ApplyListWidth()
     {
         var rail = state.RailCollapsed;
-        var room = ActualWidth > 0 ? ActualWidth - Splitter.Width - MinSessionWidth : double.MaxValue;
+        var room = ActualWidth > 0 ? ActualWidth - Splitter.Width - MinSessionWidth - (Inspector.Visibility == Visibility.Visible ? InspectorWidth : 0) : double.MaxValue;
         ListColumn.Width = new GridLength(rail ? RailWidth : Math.Max(MinListWidth, Math.Min(Math.Clamp(state.ListWidth, MinListWidth, MaxListWidth), room)));
         FilterRow.Visibility = Summary.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
         NewLabel.Visibility = rail ? Visibility.Collapsed : Visibility.Visible;
@@ -963,6 +955,8 @@ public sealed partial class SessionsView : UserControl
 internal sealed class UiState
 {
     public double ListWidth { get; set; } = 280;
+    /// <summary>History's list width.</summary>
+    public double HistoryListWidth { get; set; } = 400;
     /// <summary>The guided tour was shown, so it isn't again by itself.</summary>
     public bool TourSeen { get; set; }
     public bool RailCollapsed { get; set; }
@@ -970,7 +964,10 @@ internal sealed class UiState
 
     private static string FilePath => Path.Combine(DeckPaths.DataDir(), "window.json");
 
-    public static UiState Load() => JsonFiles.Read<UiState>(FilePath) ?? new UiState();
+    private static UiState? shared;
+
+    /// <summary>The window's one state, read once, so what Sessions and History each save is kept by the other.</summary>
+    public static UiState Load() => shared ??= JsonFiles.Read<UiState>(FilePath) ?? new UiState();
 
     public void Save()
     {

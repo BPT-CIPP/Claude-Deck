@@ -6,6 +6,39 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.4.0] - 2026-12-11
+
+### Added
+- **A formatted conversation reader**, in History's preview and for ended and outside sessions:
+  Markdown, a time on each turn, tool calls as rows that open to show their input, code blocks
+  with **Copy**, and find (Ctrl+F while reading).
+- **Export...** in History, in a session's **More** menu and in the right-click menus: saves the
+  whole conversation as Markdown or plain text and offers **Open folder**.
+- **Copy last reply** and **Rewind...** in a session's **More** menu and right-click menu.
+  **Rewind...** types `/rewind` into an idle session.
+- **Redraw screen** in **More** for a running session, to fill in a screen with missing lines.
+- **Drop files or images onto a session's terminal.** Each is copied into Claude Deck's
+  attachments folder for that session (40 MB limit per file) and its quoted path is typed into
+  the prompt for you to review before sending.
+- **A subagents inspector.** An "N subagents" pill in the session's facts opens a read-only pane
+  beside the terminal (a dialog in a narrow window): each subagent's status, description, type,
+  tokens and time, and its last messages.
+- **A context meter** in the session's facts (used, window and percent, with a bar), and a
+  **Compact** button from 70% while the session is idle. It asks first, then types `/compact`.
+- **A token breakdown**: click **Tokens** for input, output, cache read, cache write and
+  subagents. History's preview shows the same **Tokens** fact with its breakdown.
+- **Compact** and **Subagents** in a session's **More** menu, so both stay reachable when the
+  details are hidden or the context window size is unknown.
+- **A Plugins page** in Claude Code settings: turn installed plugins on and off, browse your
+  marketplaces by category and search, and install with the command shown first.
+- **Most tokens this week, in full**: counted from your plan's weekly reset, the top 10 with
+  their folders, **Show all** with search and a folder filter, and an entry in Ctrl+K.
+- **Drag conversations onto a folder heading** in History's Folders view; checked conversations
+  move together, with Undo.
+
+### Changed
+- **History remembers the width of its list.**
+
 ## [2.3.1] - 2026-12-11
 
 ### Fixed
@@ -912,6 +945,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.0...v2.2.1

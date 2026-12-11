@@ -7,11 +7,9 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace ClaudeDeck.App.HistoryViews;
-
-/// <summary>One line of a conversation's preview.</summary>
-public sealed record PreviewLine(string Label, string Body, FontFamily Font, double Size);
 
 /// <summary>A past conversation as a row of the list.</summary>
 public sealed class ConversationRow : INotifyPropertyChanged
@@ -105,6 +103,10 @@ public sealed class ConversationGroup(string key, string name, bool isFolder, Br
     public string Header => $"{name} ({all.Count})";
     public string Chevron => Collapsed ? "" : "";
     public string Tip => isFolder ? Key : name;
+    /// <summary>The folder's name as the heading shows it.</summary>
+    internal string Name => name;
+    /// <summary>A real folder: conversations can be dropped on its heading.</summary>
+    internal bool AcceptsDrops => isFolder && Key != "";
     public Visibility RenameVisibility => isFolder ? Visibility.Visible : Visibility.Collapsed;
 
     internal void Fill(IEnumerable<ConversationRow> rows, bool collapsed)
@@ -144,8 +146,16 @@ public sealed partial class HistoryPage : UserControl
     private string mode = "folders";
     private string? selectedId;
     private string? previewShown;
+    // How many messages the preview read, for the conversation it shows (a conversation with none has nothing to export).
+    private (string Id, int Count)? previewRead;
     private bool filling;
     private double dragFrom;
+    private readonly Sessions.UiState uiState = Sessions.UiState.Load();
+    // The conversations being dragged onto a folder heading.
+    private List<HistoryEntry> dragging = [];
+    private const double MinListWidth = 260, MaxListWidth = 540, DefaultListWidth = 400;
+    /// <summary>The most messages the preview reads.</summary>
+    private const int MaxShown = 2000;
 
     /// <summary>A conversation was started from here: the session to show.</summary>
     public event Action<string>? SessionStarted;
@@ -163,9 +173,11 @@ public sealed partial class HistoryPage : UserControl
         GroupSource.Source = groups;
         List.ItemsSource = GroupSource.View;
         Splitter.Line = Themes.Brush("DeckBorderSubtleBrush");
+        // The list's width is kept in window.json beside Sessions' own.
+        ListColumn.Width = new GridLength(Math.Clamp(uiState.HistoryListWidth, MinListWidth, MaxListWidth));
         Splitter.DragStarted += () => dragFrom = ListColumn.Width.Value;
-        Splitter.Dragged += delta => ListColumn.Width = new GridLength(Math.Clamp(dragFrom + delta, 260, 540));
-        Splitter.Reset += () => ListColumn.Width = new GridLength(400);
+        Splitter.Dragged += delta => SetListWidth(Math.Clamp(dragFrom + delta, MinListWidth, MaxListWidth));
+        Splitter.Reset += () => SetListWidth(DefaultListWidth);
         // A tag renamed, recolored or deleted: the groups, bars and menus show it at once. The
         // event is static, so the page listens only while it is in the window.
         var ui = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread();
@@ -189,7 +201,24 @@ public sealed partial class HistoryPage : UserControl
         ActualThemeChanged += (_, _) => { if (IsLoaded) Show(); };
     }
 
-    public void FocusSearch() => SearchBox.Focus(FocusState.Keyboard);
+    private void SetListWidth(double width)
+    {
+        ListColumn.Width = new GridLength(width);
+        uiState.HistoryListWidth = width;
+        uiState.Save();
+    }
+
+    /// <summary>Ctrl+F or /: the search box, or, with the keyboard inside the conversation, find in the conversation.</summary>
+    public void FocusSearch()
+    {
+        for (var at = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) as DependencyObject; at is not null; at = VisualTreeHelper.GetParent(at))
+        {
+            if (at != Transcript) continue;
+            Transcript.Find();
+            return;
+        }
+        SearchBox.Focus(FocusState.Keyboard);
+    }
 
     internal IReadOnlyList<HistoryEntry> Entries => view.Sessions;
 
@@ -226,6 +255,11 @@ public sealed partial class HistoryPage : UserControl
         // A checked conversation that was deleted or is gone is no longer checked.
         checkedIds.IntersectWith(view.Sessions.Select(s => s.SessionId));
         ShowFolderButton();
+        if (selectedId is null && Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE") is { Length: > 0 })
+        {
+            // A picture of History (tools/smoke-app.ps1) shows the newest conversation's preview.
+            selectedId = view.Sessions.OrderByDescending(e => e.Meta.UpdatedAt ?? 0).FirstOrDefault()?.SessionId;
+        }
         Show();
     }
 
@@ -258,6 +292,8 @@ public sealed partial class HistoryPage : UserControl
         };
         var list = shown.ToList();
         var byFolder = mode == "folders";
+        // Conversations are dragged onto a folder's heading, so rows can be dragged in By folder mode only.
+        List.CanDragItems = byFolder;
         var tagOrder = Tags.All().Select(t => t.Id).ToList();
 
         filling = true;
@@ -523,6 +559,8 @@ public sealed partial class HistoryPage : UserControl
         if (entry is null)
         {
             previewShown = null;
+            previewRead = null;
+            Transcript.Reset();
             return;
         }
         var meta = entry.Meta;
@@ -533,6 +571,44 @@ public sealed partial class HistoryPage : UserControl
         AutomationProperties.SetName(PreviewTagChip, $"Tag: {Tags.NameOf(entry.Color)}. Choose to change it.");
         ResumeButton.Label = open ? "Go to session" : "Resume here";
 
+        FillFacts(entry);
+
+        var key = $"{entry.SessionId}:{meta.UpdatedAt}";
+        if (previewShown == key) return;
+        previewShown = key;
+        previewRead = null;
+        Transcript.SetWarning(null);
+        Transcript.SetLoading(true);
+        List<TranscriptItem> items = [];
+        Tokens? all = null, subagents = null;
+        var failed = false;
+        try
+        {
+            items = await Task.Run(() =>
+            {
+                // The subagents' transcripts are read for this one conversation, so Tokens counts them as Sessions does.
+                Deck.History.RefreshSubagents([entry.SessionId]);
+                all = Deck.History.TokensFor(entry.SessionId);
+                subagents = Deck.History.SubagentTokensFor(entry.SessionId);
+                return History.ReadTranscript(meta.File, MaxShown);
+            });
+        }
+        catch (IOException) { failed = true; }
+        if (previewShown != key) return;
+        previewTokens = all is null ? null : (entry.SessionId, all, subagents);
+        FillFacts(entry);
+        previewRead = (entry.SessionId, items.Count);
+        Transcript.EmptyMessage = failed ? "This conversation couldn't be read." : "No messages in this conversation yet.";
+        Transcript.SetItems(items);
+        Transcript.SetWarning(failed ? "Parts of this transcript couldn't be read, so what is shown may be incomplete. Close whatever has the file open and select the conversation again."
+            : items.Count >= MaxShown ? $"Showing the latest {MaxShown:N0} messages. Export has the whole conversation." : null);
+        if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_FIND") is { Length: > 0 } find) Transcript.Find(find);
+    }
+
+    /// <summary>The preview's facts. Tokens joins once the conversation's tokens have been read (the subagents' files too).</summary>
+    private void FillFacts(HistoryEntry entry)
+    {
+        var meta = entry.Meta;
         Facts.Children.Clear();
         void Fact(string label, string? value, bool code = false)
         {
@@ -552,29 +628,37 @@ public sealed partial class HistoryPage : UserControl
         Fact("Started", Time(meta.StartedAt));
         Fact("Prompts", meta.UserTurns.ToString());
         Fact("Cost", meta.CostUSD is { } cost ? $"${cost:0.00} (estimate)" : null);
+        AddTokensFact();
         Fact("Model", meta.Model, code: true);
         Fact("Branch", meta.GitBranch, code: true);
         Fact("Session ID", meta.SessionId, code: true);
         // Links from a transcript are someone else's text: only web addresses are offered.
         if (meta.PrUrl is { } pr && Uri.TryCreate(pr, UriKind.Absolute, out var link) && link.Scheme == Uri.UriSchemeHttps)
             Facts.Children.Add(new HyperlinkButton { Content = "Linked pull request", NavigateUri = link, Padding = new Thickness(0) });
-
-        var key = $"{entry.SessionId}:{meta.UpdatedAt}";
-        if (previewShown == key) return;
-        previewShown = key;
-        List<TranscriptItem> items = [];
-        try { items = await Task.Run(() => History.ReadTranscript(meta.File, 150)); }
-        catch (IOException) { ShowError("Parts of this transcript couldn't be read."); }
-        if (previewShown != key) return;
-        var text = (FontFamily)Application.Current.Resources["DeckTextFontFamily"];
-        var mono = (FontFamily)Application.Current.Resources["DeckCodeFontFamily"];
-        Transcript.ItemsSource = items.Select(item => item.Kind switch
-        {
-            "user" => new PreviewLine("You", item.Text + (item.Images > 0 ? $"  [{item.Images} image{(item.Images == 1 ? "" : "s")}]" : ""), text, 14),
-            "assistant" => new PreviewLine("Claude", item.Text ?? "", text, 14),
-            _ => new PreviewLine(item.Name ?? "Tool", item.Detail ?? "", mono, 12),
-        }).ToList();
     }
+
+    /// <summary>"Tokens  48.2k": choosing it opens the breakdown, the same one the Sessions page shows.</summary>
+    private void AddTokensFact()
+    {
+        if (previewTokens is not { } read || read.Id != selectedId || read.All.Total <= 0) return;
+        var button = new HyperlinkButton
+        {
+            Content = new TextBlock { Text = ContextMeter.Count(read.All.Total), Style = Ui.Style("DeckCaptionStyle"), VerticalAlignment = VerticalAlignment.Center },
+            Padding = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Left,
+        };
+        ToolTipService.SetToolTip(button, "Show the breakdown");
+        AutomationProperties.SetName(button, $"Tokens {ContextMeter.Count(read.All.Total)}. Show the breakdown.");
+        var flyout = new Flyout { Content = Ui.TokenBreakdownGrid(read.All, read.Subagents) };
+        Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.SetAttachedFlyout(button, flyout);
+        button.Click += (_, _) => Microsoft.UI.Xaml.Controls.Primitives.FlyoutBase.ShowAttachedFlyout(button);
+        var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = { new ColumnDefinition { Width = new GridLength(96) }, new ColumnDefinition() } };
+        row.Children.Add(Ui.Text("Tokens", "DeckLaneHeaderStyle", wrap: false));
+        Grid.SetColumn(button, 1);
+        row.Children.Add(button);
+        Facts.Children.Add(row);
+    }
+
+    private (string Id, Tokens All, Tokens? Subagents)? previewTokens;
 
     // ---- actions on the selected conversation ---------------------------------------------------
     private void ShowError(string message)
@@ -668,6 +752,11 @@ public sealed partial class HistoryPage : UserControl
         }
         Item("Copy resume command", () => Deck.Copy(Deck.ResumeCommand(entry.SessionId)));
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
+        var empty = previewRead is { Count: 0 } read && read.Id == entry.SessionId;
+        // WinUI 3 shows no tooltip on a disabled menu item, so the reason is a line of its own above the pair.
+        if (empty) items.Add(Ui.MenuItem("Conversation: Nothing to export or find yet", () => { }, enabled: false));
+        items.Add(Ui.MenuItem("Export...", () => _ = Export(entry), enabled: !empty, whyDisabled: "Nothing to export yet", glyph: "\uE74E"));
+        items.Add(Ui.MenuItem("Find in conversation", () => Transcript.Find(), enabled: !empty, whyDisabled: "Nothing to find yet", glyph: "\uE721"));
         items.Add(new MenuFlyoutSeparator());
         var tag = new MenuFlyoutSubItem { Text = "Tag" };
         foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), this)) tag.Items.Add(item);
@@ -746,20 +835,96 @@ public sealed partial class HistoryPage : UserControl
         Reload();
     }
 
-    /// <summary>Files conversations under another folder in History. Their transcripts stay where they are.</summary>
+    /// <summary>Files conversations under another folder in History, chosen in a folder picker. Their transcripts stay where they are.</summary>
     private async Task MoveTo(List<HistoryEntry> entries)
     {
         if (entries.Count == 0) return;
         if (await new FolderPicker(App.WindowId).PickSingleFolderAsync() is not { } picked) return;
+        MoveInto(entries, picked.Path);
+    }
+
+    /// <summary>Files conversations under a folder, and offers Undo.</summary>
+    private void MoveInto(List<HistoryEntry> entries, string folder)
+    {
         var before = entries.Select(e => new HistoryMove(e.SessionId, e.MovedFrom is null ? null : e.Folder)).ToList();
-        if (!Try(() => HistoryFolders.Move(Deck.History, entries.Select(e => new HistoryMove(e.SessionId, picked.Path)).ToList()))) return;
+        if (!Try(() => HistoryFolders.Move(Deck.History, entries.Select(e => new HistoryMove(e.SessionId, folder)).ToList()))) return;
         Reload();
         var noun = entries.Count == 1 ? "conversation" : "conversations";
-        Notice?.Invoke($"Moved {entries.Count} {noun} to {Path.GetFileName(picked.Path.TrimEnd('\\', '/'))}.", "Undo", () =>
+        var name = HistoryFolders.NameOf(folder, view.FolderNames) is { Length: > 0 } given ? given : Path.GetFileName(folder.TrimEnd('\\', '/'));
+        Notice?.Invoke($"Moved {entries.Count} {noun} to {name}.", "Undo", () =>
         {
             foreach (var move in before) Try(() => HistoryFolders.Move(Deck.History, move.SessionId, move.Folder));
             Reload();
         });
+    }
+
+    // ---- dragging conversations onto a folder's heading ------------------------------------------
+    private void OnDragItemsStarting(object sender, DragItemsStartingEventArgs e)
+    {
+        var rows = e.Items.OfType<ConversationRow>().ToList();
+        if (mode != "folders" || rows.Count == 0)
+        {
+            e.Cancel = true;
+            return;
+        }
+        // Dragging a checked conversation takes every checked one along.
+        dragging = rows[0].IsChecked == true ? Checked : rows.Select(r => r.Entry).ToList();
+        e.Data.RequestedOperation = DataPackageOperation.Move;
+        e.Data.SetText(string.Join("\n", dragging.Select(d => d.Title ?? d.Meta.Title ?? "Untitled conversation")));
+    }
+
+    private void OnDragItemsCompleted(ListViewBase sender, DragItemsCompletedEventArgs args) => dragging = [];
+
+    private static bool SameFolder(string? a, string? b) =>
+        a is not null && b is not null && string.Equals(a.Replace('/', '\\').TrimEnd('\\'), b.Replace('/', '\\').TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The dragged conversations that aren't in the folder already.</summary>
+    private List<HistoryEntry> Movable(ConversationGroup group) => dragging.Where(d => !SameFolder(d.Folder, group.Key)).ToList();
+
+    private void OnHeaderDragOver(object sender, DragEventArgs e)
+    {
+        if (sender is not Border { DataContext: ConversationGroup group } header || dragging.Count == 0 || !group.AcceptsDrops)
+        {
+            e.AcceptedOperation = DataPackageOperation.None;
+            return;
+        }
+        e.Handled = true;
+        e.DragUIOverride.IsCaptionVisible = true;
+        e.DragUIOverride.IsGlyphVisible = false;
+        var movable = Movable(group);
+        if (movable.Count == 0)
+        {
+            // Already filed here: nothing to do.
+            e.AcceptedOperation = DataPackageOperation.None;
+            e.DragUIOverride.Caption = $"Already in {group.Name}";
+            return;
+        }
+        e.AcceptedOperation = DataPackageOperation.Move;
+        e.DragUIOverride.Caption = movable.Count == 1 ? $"Move to {group.Name}" : $"Move {movable.Count} checked conversations to {group.Name}";
+        header.BorderBrush = Themes.Brush("DeckAccentBrush");
+    }
+
+    private void OnHeaderDragLeave(object sender, DragEventArgs e)
+    {
+        if (sender is Border header) header.BorderBrush = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+    }
+
+    private void OnHeaderDrop(object sender, DragEventArgs e)
+    {
+        OnHeaderDragLeave(sender, e);
+        if (sender is not Border { DataContext: ConversationGroup group } || !group.AcceptsDrops) return;
+        var movable = Movable(group);
+        dragging = [];
+        if (movable.Count > 0) MoveInto(movable, group.Key);
+    }
+
+    // ---- export --------------------------------------------------------------------------------
+    /// <summary>Saves the whole conversation as a Markdown or plain text file the person picks, then offers its folder.</summary>
+    private async Task Export(HistoryEntry entry)
+    {
+        ErrorBar.IsOpen = false;
+        var title = entry.Title ?? entry.Meta.Title ?? "Untitled conversation";
+        await ConversationExport.Save(title, entry.Meta.File, ShowError, (message, action, run) => Notice?.Invoke(message, action, run));
     }
 
     private void PutBack(List<HistoryEntry> entries)

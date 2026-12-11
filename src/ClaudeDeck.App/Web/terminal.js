@@ -23,6 +23,7 @@
   let rows = 0;
   let live = false; // false while the kept screen is replayed
   let fitTimer = null;
+  let ended = false; // the session has ended: nothing can be typed, so nothing is dropped
 
   // Claude Code asks for its mouse modes again with every focus report, lowest first (?1000h
   // ?1002h ?1003h). xterm.js keeps a single mouse mode, so ?1000h drops it to clicks only for a
@@ -106,6 +107,55 @@
     }
   }, true);
 
+  // Files dragged over the pane. WebView2 takes drops for itself (the window around it never sees
+  // them), so this page shows the overlay and hands the dropped files to the host, which copies them
+  // and types their paths. The overlay's text is set with textContent; nothing here builds HTML.
+  const dropBox = document.getElementById('drop');
+  const dropText = document.getElementById('dropText');
+  let dragTimer = null;
+  const hasFiles = (e) => !!e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  function hideDrop() {
+    clearTimeout(dragTimer);
+    dropBox.hidden = true;
+  }
+  function showDrop() {
+    dropText.textContent = ended ? 'Resume this session to drop files' : 'Drop to attach files to this session';
+    dropBox.classList.toggle('refused', ended);
+    dropBox.hidden = false;
+    // dragover repeats while the pointer is over the pane; a quiet moment means it left.
+    clearTimeout(dragTimer);
+    dragTimer = setTimeout(hideDrop, 700);
+  }
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    showDrop();
+  }, true);
+  window.addEventListener('dragover', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    // Stays "copy" while ended too: the drop still fires and the host answers with its notice.
+    e.dataTransfer.dropEffect = 'copy';
+    showDrop();
+  }, true);
+  window.addEventListener('dragleave', (e) => {
+    if (e.relatedTarget === null) hideDrop();
+  }, true);
+  window.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    hideDrop();
+    const files = [...e.dataTransfer.files];
+    if (!files.length) return;
+    const names = files.map((f) => f.name);
+    try {
+      deck.postMessageWithAdditionalObjects({ t: 'drop', names }, files);
+    } catch (err) {
+      // A file that can't be handed over: the host lists each name as unreadable.
+      post({ t: 'drop', names });
+    }
+  }, true);
+
   function fitNow() {
     if (box.clientHeight < 40) return;
     fit.fit();
@@ -128,6 +178,7 @@
       xterm.resize(m.cols, m.rows);
     } else if (m.t === 'reset') {
       live = false;
+      ended = false;
       xterm.options.disableStdin = false;
       xterm.reset();
     } else if (m.t === 'data') {
@@ -140,6 +191,7 @@
         fitNow();
       });
     } else if (m.t === 'exit') {
+      ended = true;
       xterm.options.disableStdin = true;
     } else if (m.t === 'paste') {
       xterm.paste(m.text);
@@ -148,6 +200,11 @@
     } else if (m.t === 'look') {
       // The window's theme: its colors, the code font and whether the cursor blinks.
       document.body.style.background = m.background;
+      const root = document.documentElement.style;
+      if (m.accent) root.setProperty('--accent', m.accent);
+      if (m.accentText) root.setProperty('--accent-text', m.accentText);
+      root.setProperty('--muted', m.foreground);
+      root.setProperty('--bg', m.background);
       xterm.options.theme = { background: m.background, foreground: m.foreground, cursor: m.cursor, cursorAccent: m.background, selectionBackground: m.selection };
       xterm.options.fontFamily = m.font;
       xterm.options.cursorBlink = m.cursorBlink;

@@ -31,6 +31,7 @@ public sealed class ScopeGroup(string name, IEnumerable<ScopeItem> items) : Obse
 /// </summary>
 public sealed partial class SettingsPage : UserControl
 {
+    private const string PluginsScope = "plugins";
     private const string MarketplacesScope = "marketplaces";
     private const string McpScope = "mcp";
 
@@ -85,6 +86,7 @@ public sealed partial class SettingsPage : UserControl
             new("Instructions (CLAUDE.md)", Scopes("text")),
             new("Extensions",
             [
+                new(PluginsScope, "Plugins", "Install, turn on and turn off Claude Code plugins"),
                 new(MarketplacesScope, "Plugin marketplaces", "Where Claude Code finds plugins to install"),
                 new(McpScope, "MCP servers", "The MCP servers Claude Code starts in its sessions"),
             ]),
@@ -116,6 +118,12 @@ public sealed partial class SettingsPage : UserControl
         FillFolderChoices();
         if (started) return;
         started = true;
+        // For tools\smoke-app.ps1's pictures: CLAUDE_DECK_CAPTURE_SCOPE opens that scope (with a picture asked for), CLAUDE_DECK_CAPTURE_PLUGIN_TAB its tab.
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE")) && Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_SCOPE") is { Length: > 0 } wanted && scopeItems.Any(i => i.Id == wanted))
+        {
+            scope = wanted;
+            if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_PLUGIN_TAB") is "browse") pluginTab = "browse";
+        }
         ShowScopeSelection();
         _ = Open();
     }
@@ -293,6 +301,7 @@ public sealed partial class SettingsPage : UserControl
         ErrorBar.IsOpen = ConflictBar.IsOpen = FileNotice.IsOpen = ResultBar.IsOpen = false;
         bodyMessage = scope switch
         {
+            PluginsScope => "Asking Claude Code for its plugins...",
             MarketplacesScope => "Asking Claude Code for its plugin marketplaces...",
             McpScope => "Reading Claude Code's MCP servers...",
             _ => "Reading the file...",
@@ -301,14 +310,9 @@ public sealed partial class SettingsPage : UserControl
         ShowBody();
         Changed();
 
-        if (scope == MarketplacesScope)
+        if (scope is PluginsScope or MarketplacesScope or McpScope)
         {
-            await LoadMarketplaces(gen);
-            return;
-        }
-        if (scope == McpScope)
-        {
-            await LoadMcp(gen);
+            await Reload(gen);
             return;
         }
         var def = FileScope!;
@@ -417,6 +421,7 @@ public sealed partial class SettingsPage : UserControl
         FilePath.Text = file?.Path ?? "";
         ToolTipService.SetToolTip(FilePath, file?.Path);
         Sections.Visibility = Shown(file?.Kind == "json");
+        PluginCommands.Visibility = Shown(scope == PluginsScope);
         MarketCommands.Visibility = Shown(scope == MarketplacesScope);
         McpCommands.Visibility = Shown(scope == McpScope);
         SaveBar.Visibility = Shown(isFile && file is not null);
@@ -424,6 +429,7 @@ public sealed partial class SettingsPage : UserControl
 
         selecting = true;
         Sections.SelectedItem = Sections.Items.FirstOrDefault(i => (string)i.Tag == section);
+        PluginTabs.SelectedItem = PluginTabs.Items.FirstOrDefault(i => (string)i.Tag == pluginTab);
         selecting = false;
 
         var crumbs = new List<string> { "Claude Code settings", scopeItems.First(i => i.Id == scope).Label };
@@ -446,6 +452,7 @@ public sealed partial class SettingsPage : UserControl
         applyAllFilter = null;
         Body.Child = scope switch
         {
+            PluginsScope => PluginsView(),
             MarketplacesScope => MarketplacesView(),
             McpScope => McpView(),
             _ when file is null => Message(bodyMessage ?? ""),

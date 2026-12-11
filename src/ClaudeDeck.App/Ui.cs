@@ -39,6 +39,42 @@ internal static class Ui
         return item;
     }
 
+    /// <summary>The token breakdown table (Input, Output, Cache read, Cache write, Subagents, Total), shared by the Sessions and History facts.</summary>
+    public static Grid TokenBreakdownGrid(Tokens all, Tokens? subagents)
+    {
+        var grid = new Grid { ColumnSpacing = 24, RowSpacing = 4, MinWidth = 220 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var rows = TokenBreakdown.Rows(all, subagents);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            var row = rows[i];
+            var label = new TextBlock { Text = row.Label, Style = Style(row.IsTotal ? "DeckBodyStrongStyle" : "DeckBodyStyle") };
+            // Right-aligned with tabular numerals, so the digits line up.
+            var count = new TextBlock
+            {
+                Text = row.Count.ToString("N0"), Style = Style(row.IsTotal ? "DeckBodyStrongStyle" : "DeckBodyStyle"),
+                HorizontalAlignment = HorizontalAlignment.Right, HorizontalTextAlignment = TextAlignment.Right,
+            };
+            Microsoft.UI.Xaml.Documents.Typography.SetNumeralAlignment(count, FontNumeralAlignment.Tabular);
+            Grid.SetRow(label, i);
+            Grid.SetRow(count, i);
+            Grid.SetColumn(count, 1);
+            if (row.IsTotal)
+            {
+                var rule = new Border { Height = 1, Background = Themes.Brush("DeckBorderSubtleBrush"), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, -2, 0, 0) };
+                Grid.SetRow(rule, i);
+                Grid.SetColumnSpan(rule, 2);
+                grid.Children.Add(rule);
+                label.Margin = count.Margin = new Thickness(0, 4, 0, 0);
+            }
+            grid.Children.Add(label);
+            grid.Children.Add(count);
+        }
+        return grid;
+    }
+
     /// <summary>A section: its title, then a bordered card of rows separated by hairlines.</summary>
     public static StackPanel Section(string title, params FrameworkElement[] rows)
     {

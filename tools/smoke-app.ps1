@@ -4,7 +4,7 @@
 # on this PC are listed, read only.
 #
 #   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
-#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Claude <claude path>] [-Switch] [-Installed]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Drop <file>|over:<file>] [-Claude <claude path>] [-Switch] [-Installed]
 #
 # By default it builds the Debug program and runs that. -Installed runs the program
 # Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
@@ -15,6 +15,7 @@ param(
   [string]$View = '',
   [string]$Size = '',
   [string]$Select = '',
+  [string]$Drop = '',
   [string]$Claude = '',
   [switch]$Switch,
   [switch]$Installed
@@ -56,6 +57,8 @@ $env:CLAUDE_DECK_CAPTURE_SIZE = $Size
 $env:CLAUDE_DECK_CAPTURE_SELECT = $Select
 # Starts a second session, shows it, then shows the first again, as clicking away and back does.
 if ($Switch) { $env:CLAUDE_DECK_CAPTURE_SWITCH = '1' }
+# Drags this file (several: separated by |) over the terminal pane and, unless it starts with over:, drops it.
+if ($Drop) { $env:CLAUDE_DECK_CAPTURE_DROP = $Drop }
 try {
   $p = Start-Process -FilePath $exe.FullName -PassThru
   if ($p.WaitForExit(60000)) { "exit code: $($p.ExitCode)" } else { $p.Kill(); 'The app was still running after 60 seconds, and was ended.' }
@@ -65,6 +68,6 @@ try {
   $log = Join-Path $data 'logs\claude-deck.log'
   if (Test-Path $log) { 'log:'; Get-Content $log -Tail 30 }
 } finally {
-  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_DECK_CAPTURE_SELECT, Env:CLAUDE_DECK_CAPTURE_SWITCH, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
+  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_DECK_CAPTURE_SELECT, Env:CLAUDE_DECK_CAPTURE_SWITCH, Env:CLAUDE_DECK_CAPTURE_DROP, Env:CLAUDE_DECK_CAPTURE_DROP_AFTER, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
   Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 }

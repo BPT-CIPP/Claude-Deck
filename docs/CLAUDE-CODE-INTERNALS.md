@@ -199,6 +199,18 @@ and `subagents/` (see below).
 Claude Deck doesn't show thinking, so that text never appears in a chat. Short notes and final
 answers arrive as normal `text` blocks.
 
+### How a message's text reads (2.1.341)
+
+✅ Checked in a real 2.1.341 transcript: every `assistant` record (666 of 666) carries an ISO
+`timestamp`, and Claude's `text` blocks are Markdown (headings, bullet lists, tables with a
+`|---|` delimiter row, bold and inline code were seen; ⚠️ numbered lists and fenced code are
+expected from Claude's usual output and were not in the sample). A person's prompt is plain text typed or pasted, so
+Claude Deck draws prompts as text and only Claude's replies as Markdown. A `tool_use` block's
+`input` varies by tool; `ToolDetail` shows the first of `command`, `file_path`, `pattern`, `path`,
+`url`, `description`, `query`, `prompt`, `skill` that it has.
+Claude Deck's reader (`History.ReadTranscript`) cuts a prompt at 6,000 characters and a reply at
+8,000, ending the text with `…`; Export reads up to 100,000 messages with that same cut.
+
 ### Files kept per conversation
 
 ✅ Deleting a conversation (`src/trash.js`) moves all of these that exist: the transcript, the
@@ -508,6 +520,16 @@ gives plugins a `category` (`plugins[].category`, a lowercase word such as `deve
 there, read only. In the official marketplace (2026-09-26), 300 of 314 plugins have one, across
 13 categories; a few also have `tags` or `keywords`.
 
+✅ **What `plugin list` returns on a managed PC (2.1.341, 2026-12-11).** `installed` also lists plugins
+Claude Code or the organization supplies, beyond the ones installed from a marketplace: ids
+ending `@builtin` (scope `user` or `managed`), `@synced` (scope `synced`) and `@inline` (scope
+`session`), mostly with `version: "unknown"` and no `plugin.json` description. Entries have
+`mcpServers`, `mcpServerNamespace` and `projectEnabled` as well. `available` had 4691 plugins
+(4382 from `anthropic-plugin-directory`, 309 from `claude-plugins-official`) and the call took
+2.8 s, so the Plugins page lists the first 100 matches of its category and search filter. Whether
+`plugin enable|disable` accepts a `managed`, `synced` or `session` plugin was not tried (it would
+change the live configuration): the page runs the command and shows Claude Code's answer.
+
 ✅ **Marketplaces.** `claude plugin marketplace list --json` prints `[{name, source, repo | url |
 path, installLocation}]`. `add <source>` (a GitHub owner/repo, a git URL or a folder), `remove
 <name>` and `update [name]` have no `--json`: the exit code says whether it worked. The
@@ -771,12 +793,19 @@ conversation. Probed: the fork's prompts were the ones before the chosen message
 
 - Forms: `/model [model]` (an alias or a model id; with no argument it opens the picker),
   `/effort [low|medium|high|xhigh|max|auto]` (no argument opens the picker), `/mcp`, `/plugin`,
-  `/config`.
+  `/config`, `/rewind`. ✅ `/rewind` is named in the strings of the installed `claude.exe` 2.1.341
+  ("Snapshot files before edits so /rewind can restore them", "/rewind, esc twice"); that it opens the
+  same checkpoint menu as Esc Esc is ⚠️ inferred from the documentation and was not probed live.
 - A command sent while Claude is responding is queued until the turn ends.
 - Ctrl+C with nothing running clears the prompt input, and Up brings the cleared draft back (2.1.288
   and later). A second press exits Claude Code.
 - Esc Esc on an empty prompt opens the rewind menu. Ctrl+S stashes the prompt, and on an empty prompt
   restores an old stash.
+
+⚠️ **Dropped files**: their paths are typed as a bracketed paste (`ESC [ 200 ~`
+`"<path>" "<path>" ` `ESC [ 201 ~`, no Enter), the paste Claude Code asks for with `?2004h`. Seen arriving
+byte for byte at a stand-in console program, not at `claude.exe`: whether Claude Code 2.1.341 turns a pasted
+image path into an attachment was not probed.
 
 Claude Deck types these only from the session's Claude Code menu items (More menu and row menu), for
 its own running sessions that are idle: one Ctrl+C, then about 150 ms later the command and Enter
@@ -812,6 +841,49 @@ subagents keep running after the turn's `result`.
 That's where Claude Deck gets its steps, model and token usage (`src/subagents.js`). Count usage
 once per `message.id`, latest record winning. `usage.total_tokens` in `task_progress` /
 `task_notification` is a different measure, used only when there's no transcript.
+
+### Subagent files in a terminal session, as the inspector reads them (2.1.341 on this PC; files written by 2.1.312 to 2.1.341)
+
+✅ `<session>/subagents/agent-<id>.meta.json` (209 files checked): `agentType`, `description`,
+`requestShape` (`foreground` | `background`), `spawnDepth`, `requestNonInteractive`, `isBuiltIn`, and
+sometimes `toolUseId` (the session's `Agent` tool call that started it), `model` (an alias such as
+`sonnet`, or an id), `finished: true`, `parentAgentId`, `workflowPhase`. `finished` was present on only 53 of
+209 files, so its absence doesn't mean running. Every record in `agent-<id>.jsonl` has `isSidechain: true`;
+the first is the subagent's prompt (`user`, string content), assistant records carry `message.model`,
+`message.stop_reason` and `message.usage`, split one block per record like the main transcript.
+
+✅ The session's own transcript names the call: an `assistant` `tool_use` with `name: "Agent"` and `id`
+equal to the meta `toolUseId` (28 seen; no `Task` calls). A foreground call's `tool_result` is the
+subagent's report. A background call's first `tool_result` starts "Async agent launched successfully"
+and its end arrives as a `user` record whose text is a `<task-notification>` holding `<tool-use-id>` and
+`<status>`: `completed` (453), `failed` (49), `killed` (42), `stopped` (3) were seen. The same notice
+can come more than once (a resumed agent), so the latest wins.
+
+✅ How transcripts end (209 files): 52 of the files with `finished: true` end on an `assistant` record with
+`stop_reason: "end_turn"`; 19 more end that way without the flag; one failure ended on an `assistant`
+record with `isApiErrorMessage: true`. 130 workflow subagents (`agentType: workflow-subagent`, under
+`subagents/workflows/<run>/`) end on a `StructuredOutput` tool call followed by an attachment record.
+⚠️ Claude Deck therefore calls a subagent finished when the session recorded a result or `completed`,
+`finished` is set, the last message ended its turn or is a `StructuredOutput` call; failed on a failed
+notice, an error result or an API-error last message; stopped on `killed` / `stopped`; running when none of
+those holds and (the session's Claude Code is running) and either the session's transcript holds the Agent call
+with no result or notice for it yet, or (no call to go by) the transcript was written in the last 90 s;
+otherwise stopped. A session whose Claude Code has exited has nothing running. A foreground subagent in a
+long tool call writes nothing for minutes, which is why the open call decides before the 90 s window does. An open call counts for 30 minutes after the subagent's transcript was last written: a call cut off by a crash or an interrupt never gets its answer (seen: four such calls, 71 hours old, in an idle session).
+The 90 s window, the open-call rule and the reading of `StructuredOutput` are inferred (Claude Code 2.1.341). Subagents in `workflows/` folders are not listed (the token
+totals leave them out too).
+
+✅ A context window isn't written anywhere in a transcript: the model on `assistant` records is the
+resolved id (`claude-opus-5-5`, never `[1m]`), and `cost-state.modelUsage` has no `contextWindow`
+(2.1.341; only stream-json's `result` does). The largest context seen on this PC was 976,740 tokens, so the
+1M window is in use there, on models that are plain aliases. Claude Deck takes the window from
+`--model …[1m]` in the command it started the session with, from the model list when every entry for the
+model is a 1M variant, or from the context already exceeding 200,000; otherwise it shows the count alone
+(⚠️ inferred from those sources; a `/model` switch made inside a running session is not read).
+
+✅ `/compact [instructions]` and `/tasks` (View and manage background work, including subagents that have
+finished) are listed in code.claude.com/docs/en/commands (read 2026-12-11). Claude Deck types a bare
+`/compact` through `SendToClaude`, after a confirmation, only into an idle session of its own.
 
 ## File checkpoints and rewind
 
@@ -870,6 +942,13 @@ it. The response's `limits[]` has `kind`, `group`, `percent`, `severity`, `reset
 `scope.model.display_name`; older-style `five_hour` / `seven_day` objects are also present. People
 who use an API key rather than a Claude plan sign-in have no such token; the meter then says plan
 limits need a Claude account sign-in.
+
+⚠️ **The weekly reset.** `limits[].resets_at` of the weekly limit is read as the end of the week now
+running, so the plan week began one week before it (Claude Deck steps a week at a time from it, so a
+reading that is a little old still lands on the current week). Inferred from the reset times the
+usage service returned (2.1.341), not from documentation; "Most tokens this week" says "Last 7 days"
+when there is no weekly reset to go by. The token counts come from the transcripts, by hour
+(`TokenHours`), so the hour the week began in is counted whole.
 
 ## Installed Edge app
 

@@ -125,3 +125,103 @@ public class UsageTests
         Assert.Null(Usage.ReadCredentials());
     }
 }
+
+public class MostTokensTests
+{
+    private static readonly System.Globalization.CultureInfo En = System.Globalization.CultureInfo.InvariantCulture;
+    private static long Utc(string iso) => DateTimeOffset.Parse(iso, En, System.Globalization.DateTimeStyles.AssumeUniversal).ToUnixTimeMilliseconds();
+
+    private static UsageState State(params UsageLimit[] limits) => new("ok", limits, 0, null);
+    private static UsageLimit Weekly(string name, string kind, string reset) => new(kind, name, name, 10, "normal", Utc(reset), false);
+
+    [Fact]
+    public void Starts_at_the_latest_weekly_reset_when_the_plan_gives_one()
+    {
+        // Monday 2026-12-07 14:00 is the reset that began this week; the next is a week on.
+        var state = State(new UsageLimit("session", "Session", "5h", 5, "normal", Utc("2026-12-11T15:00:00Z"), false), Weekly("Week", "weekly_all", "2026-12-14T14:00:00Z"));
+        var window = MostTokens.Window(state, Utc("2026-12-11T10:00:00Z"), En, TimeZoneInfo.Utc);
+        Assert.True(window.FromReset);
+        Assert.Equal(Utc("2026-12-07T14:00:00Z"), window.Since);
+        Assert.Equal("Since Mon 14:00", window.Caption);
+    }
+
+    [Fact]
+    public void Steps_a_week_at_a_time_from_a_reading_that_is_out_of_date()
+    {
+        var state = State(Weekly("Week", "weekly_all", "2026-11-30T14:00:00Z"));
+        var window = MostTokens.Window(state, Utc("2026-12-11T10:00:00Z"), En, TimeZoneInfo.Utc);
+        Assert.Equal(Utc("2026-12-07T14:00:00Z"), window.Since);
+        Assert.True(window.FromReset);
+    }
+
+    [Fact]
+    public void Prefers_the_all_models_weekly_limit_and_shows_the_time_where_the_person_is()
+    {
+        var state = State(Weekly("Week (Opus)", "weekly_model", "2026-12-12T09:00:00Z"), Weekly("Week", "weekly_all", "2026-12-14T14:00:00Z"));
+        var zone = TimeZoneInfo.CreateCustomTimeZone("test", TimeSpan.FromHours(-5), "test", "test");
+        var window = MostTokens.Window(state, Utc("2026-12-11T10:00:00Z"), En, zone);
+        Assert.Equal(Utc("2026-12-07T14:00:00Z"), window.Since);
+        Assert.Equal("Since Mon 09:00", window.Caption);
+        Assert.Equal(Utc("2026-12-05T09:00:00Z"), MostTokens.Window(State(Weekly("Week (Opus)", "weekly_model", "2026-12-12T09:00:00Z")), Utc("2026-12-11T10:00:00Z"), En, zone).Since);
+    }
+
+    [Fact]
+    public void Falls_back_to_the_last_seven_days_without_a_weekly_reset()
+    {
+        var now = Utc("2026-12-11T10:00:00Z");
+        var week = 7L * 24 * 3600 * 1000;
+        foreach (var state in new[]
+        {
+            new UsageState("loading", [], null, null),
+            State(new UsageLimit("session", "Session", "5h", 5, "normal", Utc("2026-12-11T15:00:00Z"), false)),
+            State(new UsageLimit("weekly_all", "Week", "Week", 5, "normal", null, false)),
+            // A reset more than a week away can't be the end of the week that is running.
+            State(Weekly("Week", "weekly_all", "2026-12-25T14:00:00Z")),
+        })
+        {
+            var window = MostTokens.Window(state, now, En, TimeZoneInfo.Utc);
+            Assert.False(window.FromReset);
+            Assert.Equal(now - week, window.Since);
+            Assert.Equal("Last 7 days", window.Caption);
+        }
+    }
+
+    private static (Conversation, long) Used(string id, string? title, string? cwd, long tokens) =>
+        (new Conversation { SessionId = id, CustomTitle = title, Cwd = cwd }, tokens);
+
+    private static List<TokenRow> Sample() => MostTokens.Rows(
+    [
+        Used("a", "Fix the VPN", @"C:\clients\Contoso\", 900),
+        Used("b", "Audit GPOs", @"C:\clients\Fabrikam", 500),
+        Used("c", null, @"D:\work\contoso", 300),
+        Used("d", "Scratch", null, 10),
+    ]);
+
+    [Fact]
+    public void Rows_carry_the_title_the_folder_name_and_the_tokens_in_the_order_given()
+    {
+        var rows = Sample();
+        Assert.Equal(["a", "b", "c", "d"], rows.Select(r => r.SessionId));
+        Assert.Equal(["Contoso", "Fabrikam", "contoso", ""], rows.Select(r => r.Folder));
+        Assert.Equal("Untitled conversation", rows[2].Title);
+        Assert.Equal(900, rows[0].Tokens);
+    }
+
+    [Fact]
+    public void Lists_each_folder_name_once_for_the_filter()
+    {
+        Assert.Equal(["Contoso", "Fabrikam"], MostTokens.Folders(Sample()));
+    }
+
+    [Fact]
+    public void Filters_by_words_in_the_title_or_folder_and_by_folder()
+    {
+        var rows = Sample();
+        Assert.Equal(4, MostTokens.Filter(rows, null, null).Count);
+        Assert.Equal(["a"], MostTokens.Filter(rows, "vpn", null).Select(r => r.SessionId));
+        Assert.Equal(["a", "c"], MostTokens.Filter(rows, "contoso", null).Select(r => r.SessionId));
+        Assert.Equal(["a", "c"], MostTokens.Filter(rows, null, "CONTOSO").Select(r => r.SessionId));
+        Assert.Equal(["a"], MostTokens.Filter(rows, "fix", "Contoso").Select(r => r.SessionId));
+        Assert.Empty(MostTokens.Filter(rows, "audit", "Contoso"));
+    }
+}
