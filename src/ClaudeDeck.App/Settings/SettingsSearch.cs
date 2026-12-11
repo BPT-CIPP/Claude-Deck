@@ -14,6 +14,13 @@ public sealed partial class SettingsPage
     // The sections of a settings file that have a page of their own to go to.
     private static readonly (string Tag, string Label)[] SearchSections = [("common", "Common"), ("permissions", "Permissions"), ("env", "Environment"), ("raw", "Raw JSON")];
 
+    // Other words that find a page of extensions.
+    private static readonly Dictionary<string, string> ScopeWords = new()
+    {
+        [PluginsScope] = "install enable disable extension browse",
+        [MarketplacesScope] = "plugins source",
+    };
+
     /// <summary>One suggestion: a setting (Target is its key), a scope or a section (Target is its id or tag).</summary>
     private sealed record SearchHit(string Label, string Kind, string Target)
     {
@@ -58,7 +65,7 @@ public sealed partial class SettingsPage
 
         var hits = new List<SearchHit>();
         foreach (var item in scopeItems)
-            if (Has(item.Label)) hits.Add(new SearchHit($"Go to {item.Label}", "scope", item.Id));
+            if (Has(item.Label) || (ScopeWords.TryGetValue(item.Id, out var words) && Has(words))) hits.Add(new SearchHit($"Go to {item.Label}", "scope", item.Id));
         foreach (var (tag, label) in SearchSections)
             if (Has(label)) hits.Add(new SearchHit($"Go to {label}", "section", tag));
         if (hits.Count > MaxPageSuggestions) hits.RemoveRange(MaxPageSuggestions, hits.Count - MaxPageSuggestions);
