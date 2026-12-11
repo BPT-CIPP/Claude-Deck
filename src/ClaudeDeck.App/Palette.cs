@@ -128,7 +128,8 @@ internal sealed class ShortcutsDialog : ContentDialog
         ("Inside the terminal",
         [
             ("Shift+Enter", "Add a line break to the prompt without sending it"),
-            ("Ctrl+Shift+C, Ctrl+Shift+V", "Copy the selection, paste"),
+            ("Ctrl+V, Ctrl+Shift+V", "Paste text (an image on the clipboard is attached by Claude Code)"),
+            ("Ctrl+Shift+C", "Copy the selection"),
             ("Every other key", "Goes to Claude Code, as in any terminal: Esc, Tab, Ctrl+C, arrows"),
         ]),
     ];

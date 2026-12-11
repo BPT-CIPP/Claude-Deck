@@ -13,6 +13,12 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   feed, which Claude Code takes as a new line in any terminal (Ctrl+J). It's in the shortcuts
   list (?) and the README.
 
+### Fixed
+- **Ctrl+V pastes text into a session.** The terminal turned Ctrl+V into a control character Claude
+  Code ignores on Windows, so only Alt+V (Claude Code's image paste) did anything. Ctrl+V now pastes
+  the clipboard's text; an image on the clipboard is attached through Claude Code's own Alt+V.
+  Ctrl+Shift+V keeps working.
+
 ### Changed
 - **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
   on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting and

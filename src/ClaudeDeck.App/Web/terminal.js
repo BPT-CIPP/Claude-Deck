@@ -64,14 +64,19 @@
     return ['ctrl+tab', 'ctrl+shift+tab', 'ctrl+k', 'ctrl+shift+n', 'alt+1', 'alt+2', 'alt+3', 'alt+4', 'f2', 'f6', 'shift+f6'].includes(name) ? name : null;
   }
 
-  // Ctrl+Shift+C and Ctrl+Shift+V copy and paste, as terminals have them (Ctrl+C and Ctrl+V are
-  // Claude Code's); Shift+Enter is a line break; the window's own keys pass Claude Code by;
+  // Ctrl+V and Ctrl+Shift+V paste, and Ctrl+Shift+C copies, as terminals have them (Ctrl+C is Claude
+  // Code's: it interrupts); Shift+Enter is a line break; the window's own keys pass Claude Code by;
   // everything else is Claude Code's.
   xterm.attachCustomKeyEventHandler((e) => {
     // The window's own keys are taken by the listener on the window, before they get here.
     if (deckKey(e)) return false;
     if (e.type !== 'keydown') return true;
     const key = e.key.toLowerCase();
+    // xterm.js would turn Ctrl+V into the byte 0x16 and cancel the browser's paste, and Claude Code
+    // 2.1.341 on Windows attaches and pastes nothing for 0x16 (its image paste there is Alt+V).
+    // Skipped here, the key is left to the browser, whose paste event xterm.js sends as a bracketed
+    // paste (an image: below).
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && key === 'v') return false;
     // Shift+Enter would be a plain Enter, which sends the message. Claude Code takes a line feed
     // (the byte Ctrl+J makes) as a line break in every terminal, with no setup.
     if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && key === 'enter') {
@@ -103,15 +108,15 @@
     post({ t: 'shortcut', key: mine });
   }, true);
 
-  // An image on the clipboard: the paste has no text, so the keystroke itself goes to Claude
-  // Code, which reads the image from the clipboard as it does in its terminal.
+  // An image on the clipboard: the paste has no text, so Alt+V goes to Claude Code, which reads
+  // the image from the clipboard itself (Alt+V is its image paste on Windows).
   box.addEventListener('paste', (e) => {
     const cd = e.clipboardData;
     if (!cd || cd.getData('text')) return;
     if ([...cd.items].some((i) => i.kind === 'file')) {
       e.preventDefault();
       e.stopPropagation();
-      post({ t: 'input', d: '\x16' });
+      post({ t: 'input', d: '\x1bv' });
     }
   }, true);
 

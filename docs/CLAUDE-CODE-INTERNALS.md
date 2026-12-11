@@ -464,7 +464,7 @@ src/pty-host.ps1), checked against 2.1.303:
   path out. The one-time modes (`CSI ? 1049 h` alternate screen, `?2004`, `?1004`, mouse, `?25`) are
   tracked as output passes and sent to the viewer after its reset, because they sit in the dropped
   front too (`TerminalModes`).
-- ✅ **Line break from the keyboard** (2.1.341, 2026-12-11, the real `claude.exe`
+- ✅ **Line break, paste and image paste from the keyboard** (2.1.341, 2026-12-11, the real `claude.exe`
   in the window's pseudo-console, keys sent as the page's own browser key events by
   `tools/smoke-app.ps1 -Keys`, no prompt submitted, pictures of the prompt box):
   - **Shift+Enter** reaches the console as a plain Enter (`0d`) from xterm.js, so it submitted. A line
@@ -476,6 +476,18 @@ src/pty-host.ps1), checked against 2.1.303:
     Windows Terminal 1.25 or later; others run `/terminal-setup`, which writes a binding into that
     terminal's own configuration). In this window Shift+Enter arrived as `0d`, so no extended-key
     reporting is in use, and the line feed is the way in.
+  - **Ctrl+V** reached the console as the single byte `16` (xterm.js turns Ctrl+V into it and cancels
+    the browser's paste), and a text paste never came: only Ctrl+Shift+V (the page's own handler)
+    pasted, and Alt+V arrived as `ESC v`. Claude Code's keybinding table: `chat:imagePaste` is Ctrl+V
+    on other systems and **Alt+V on Windows**, which is why only Alt+V did anything. With the page
+    letting the browser handle Ctrl+V, the paste event reaches xterm.js, which sends a bracketed paste
+    (`ESC [ 200 ~ text ESC [ 201 ~`, seen byte for byte at a stand-in, `test/fixtures/keys-claude.js`)
+    and the real prompt box holds the text.
+  - **An image on the clipboard**: `ESC v` attaches it (`[Image #1]` in the prompt box); the byte `16`
+    attaches nothing. Claude Code reads the clipboard itself through PowerShell a moment after the
+    key ("Pasting..." shows meanwhile; it can take several seconds), so the clipboard must still hold
+    the image then: with the clipboard put back to text after 3 s the image was not attached in
+    several runs, with 8 s it was in three of three. A paste with a file and no text now sends `ESC v`.
 - ⚠️ A probe started from inside another Claude Code session inherits its `CLAUDE_*` variables and
   `AI_AGENT`, and Claude Code then draws no colors at all in the pseudo-console. Claude Deck itself
   removes only `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`; a Deck started from a Claude Code session

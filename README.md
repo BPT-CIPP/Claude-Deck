@@ -174,7 +174,8 @@ Press **?** outside the terminal for the full list.
 | **Alt+1** or **F6** on Sessions | Leave the terminal for the session list, and go back |
 | **F2** | Rename |
 | **Shift+Enter** | In a session's prompt: a line break, without sending |
-| **Ctrl+Shift+C** / **Ctrl+Shift+V** | In a session's terminal: copy the selection, paste |
+| **Ctrl+V** / **Ctrl+Shift+V** | In a session's terminal: paste text (an image on the clipboard is attached) |
+| **Ctrl+Shift+C** | In a session's terminal: copy the selection |
 
 Every other key in a session's terminal is Claude Code's own.
 
