@@ -1,33 +1,44 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Builds and starts the Claude Deck app, and installs or removes it on this PC.
+    Takes a PC from nothing to a running Claude Deck, and builds, starts, updates and removes it.
 
 .DESCRIPTION
-    Claude Deck is a Windows program built from this folder: ClaudeDeck.exe, in the "app" folder
-    beside this script. With no switches, this script builds it if it has not been built yet, or
-    builds it again if its source changed since the last build (unless it is running), then
-    starts it. Starting it again while it runs shows the window that is already open.
+    Claude Deck is a Windows program built from its own source folder: ClaudeDeck.exe, in the "app"
+    folder beside this script. This one script does everything:
 
-    To set Claude Deck up on a PC, run this once with -Install.
+      - On a PC with no copy of Claude Deck, run just this file (downloaded on its own). It asks
+        where to put Claude Deck, downloads it there with Git, and runs the installer from that copy.
+      - In a copy of Claude Deck that has never been built, run it with no switches: it does the
+        full first-time setup, the same as -Install.
+      - In a copy that is built, run it with no switches: it builds again if the source changed
+        since the last build (unless Claude Deck is running), then starts it. Starting it again
+        while it runs shows the window that is already open.
 
-    WHERE THIS FOLDER HAS TO BE. Many managed PCs run a Microsoft Defender attack surface
+    -Install checks for what Claude Deck needs (Git, the .NET 8 SDK that builds it, the Microsoft
+    Edge WebView2 Runtime that draws the terminal pane, and Claude Code signed in to your Claude
+    plan) and offers to install what is missing. Nothing is installed or downloaded without a Yes
+    (or the -Yes switch).
+
+    WHERE THE FOLDER HAS TO BE. Many managed PCs run a Microsoft Defender attack surface
     reduction rule that blocks programs Windows has not seen before, and a program built on your
-    own PC is always one of those. Keep this folder under a location your organization's Defender
-    policy excludes from that rule, and Claude Deck is built and runs there. If Windows answers
-    "Access is denied" when the program starts, this folder is outside such a location: move or
-    clone it into one and run -Install again. Ask whoever manages Defender on your PC which
+    own PC is always one of those. Keep the Claude Deck folder under a location your organization's
+    Defender policy excludes from that rule, and Claude Deck is built and runs there. If Windows
+    answers "Access is denied" when the program starts, the folder is outside such a location: move
+    or clone it into one and run -Install again. Ask whoever manages Defender on your PC which
     folders those are.
 
 .PARAMETER Install
-    Sets Claude Deck up for the current user: checks for the .NET 8 SDK (which builds it) and
-    Claude Code, offers to install a missing one (.NET with winget, Claude Code with its official
-    installer), signs Claude Code in if needed, builds Claude Deck, creates the "Claude Deck"
-    shortcuts, and starts it.
+    Sets Claude Deck up for the current user: checks for Git, the .NET 8 SDK, the WebView2 Runtime
+    and Claude Code and offers to install a missing one (winget for the first three, Claude Code's
+    official installer for the last), signs Claude Code in if needed, clears what the retired
+    browser version left behind, builds Claude Deck, creates the "Claude Deck" shortcuts, and
+    starts it.
 
 .PARAMETER Uninstall
-    Removes the shortcuts and the start-with-Windows entry. Keeps your data folder
-    (%LOCALAPPDATA%\ClaudeDeck), the built program, and Claude Code's own files.
+    Removes the shortcuts and the start-with-Windows entry, and anything the retired browser
+    version left behind. Keeps your data folder (%LOCALAPPDATA%\ClaudeDeck), the built program,
+    and Claude Code's own files.
 
 .PARAMETER Build
     Builds Claude Deck again from this folder's source. Close Claude Deck first.
@@ -35,7 +46,7 @@
 .PARAMETER Update
     Builds Claude Deck again after its source was updated, then starts it. This is what
     "Update and restart" in Claude Deck runs. With -WaitFor, it first waits for that process
-    (the Claude Deck being replaced) to end.
+    (the Claude Deck being replaced) to end. It never asks a question.
 
 .PARAMETER WaitFor
     The id of a process to wait for before -Update builds.
@@ -51,11 +62,22 @@
 .PARAMETER RemoveStartup
     Removes the start-with-Windows entry.
 
+.PARAMETER Yes
+    Answers Yes to every question about installing or downloading something, for setup that runs
+    without anyone at the keyboard.
+
+.PARAMETER InstallTo
+    For a script that has no Claude Deck source beside it: the folder to download Claude Deck into,
+    so the script does not ask for one.
+
+.EXAMPLE
+    .\Start-ClaudeDeckApp.ps1
+
 .EXAMPLE
     .\Start-ClaudeDeckApp.ps1 -Install
 
 .EXAMPLE
-    .\Start-ClaudeDeckApp.ps1
+    .\Start-ClaudeDeckApp.ps1 -Yes -InstallTo C:\Tools\Claude-Deck
 #>
 [CmdletBinding()]
 param(
@@ -66,11 +88,15 @@ param(
     [int]$WaitFor = 0,
     [switch]$InstallShortcut,
     [switch]$InstallStartup,
-    [switch]$RemoveStartup
+    [switch]$RemoveStartup,
+    [switch]$Yes,
+    [string]$InstallTo
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repoUrl = 'https://github.com/BPT-CIPP/Claude-Deck.git'
+$scriptPath = $MyInvocation.MyCommand.Path
+if ($scriptPath) { $root = Split-Path -Parent $scriptPath } else { $root = (Get-Location).Path }
 $project = Join-Path $root 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'
 $appDir = Join-Path $root 'app'
 $exe = Join-Path $appDir 'ClaudeDeck.exe'
@@ -87,8 +113,18 @@ $shortcutPaths = @(
     (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Claude Deck.lnk'),
     (Join-Path ([Environment]::GetFolderPath('Programs')) 'Claude Deck.lnk')
 )
+# What the retired browser version left behind. The app's own shortcuts are named "Claude Deck"
+# and stay, so only the browser version's names are listed here.
+$browserShortcuts = @(
+    (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Start Claude Deck.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Programs')) 'Start Claude Deck.lnk'),
+    (Join-Path ([Environment]::GetFolderPath('Startup')) 'Claude Deck.lnk')
+)
+$browserTaskName = 'Claude Deck'
 $claudeNativeExe = Join-Path $env:USERPROFILE '.local\bin\claude.exe'
+$defenderAdvice = 'Many managed PCs run a Microsoft Defender rule that blocks programs Windows has not seen before, and a program built on your own PC is always one of them. Choose a folder under a location your organization''s Defender policy excludes from that rule. Ask whoever manages Defender on your PC which folders those are.'
 $blockedAdvice = 'Windows refused to start the program Claude Deck just built ("Access is denied"). On a managed PC that is Microsoft Defender blocking a program it has not seen before. Keep this folder under a location your organization''s Defender policy excludes from that rule, then run this script with -Install again. Ask whoever manages Defender on your PC which folders those are.'
+$wingetAdvice = 'winget is not available on this PC. It comes with "App Installer": get it from the Microsoft Store (search for App Installer) or https://aka.ms/getwinget, then run this again to have the rest installed for you.'
 
 # Reloads PATH from the registry, so programs installed while this script runs are found
 # without opening a new window. Entries only this window had are kept, after the registry's.
@@ -102,10 +138,14 @@ function Update-SessionPath {
     $env:Path = $entries -join ';'
 }
 
-# Asks a yes/no question, defaulting to no, since yes installs software. Where nobody can answer
-# (-NonInteractive), the answer is no.
+# Asks a yes/no question, defaulting to no, since yes installs or downloads software. With -Yes the
+# answer is yes. Where nobody can answer (-NonInteractive), the answer is no.
 function Read-DeckYesNo {
     param([string]$Question)
+    if ($Yes) {
+        Write-Host "$Question Yes (-Yes)."
+        return $true
+    }
     $choices = [System.Management.Automation.Host.ChoiceDescription[]]@('&Yes', '&No')
     try {
         return ($Host.UI.PromptForChoice('', $Question, $choices, 1) -eq 0)
@@ -114,22 +154,28 @@ function Read-DeckYesNo {
     }
 }
 
-# Offers to install a missing prerequisite with winget. The caller checks for it again afterwards.
-function Install-DeckPrerequisite {
-    param([string]$Name, [string]$WingetId, [string]$Url, [string]$Note)
-    $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
-    if (-not $winget) {
-        Write-Warning "winget isn't available on this PC, so $Name can't be installed for you. Get it from $Url."
-        return
-    }
-    if (-not (Read-DeckYesNo "Install $Name now with winget?$Note")) {
-        Write-Warning "Skipped installing $Name. Get it from $Url."
-        return
-    }
-    $wingetArgs = @('install', '--id', $WingetId, '--exact', '--source', 'winget', '--accept-source-agreements', '--accept-package-agreements')
-    $proc = Start-Process -FilePath $winget.Source -ArgumentList $wingetArgs -NoNewWindow -Wait -PassThru
-    if ($proc.ExitCode -ne 0) { Write-Warning "winget couldn't install $Name (exit code $($proc.ExitCode))." }
-    Update-SessionPath
+# True when the folder holding this script also holds Claude Deck's source. A script that was
+# downloaded on its own, or has no file at all, has none.
+function Test-DeckSource {
+    param([string]$ScriptPath)
+    if (-not $ScriptPath) { return $false }
+    $dir = Split-Path -Parent $ScriptPath
+    if (-not $dir) { $dir = '.' }
+    return (Test-Path -LiteralPath (Join-Path $dir 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'))
+}
+
+# winget's path, or nothing when this PC has no winget.
+function Get-DeckWinget {
+    $cmd = Get-Command winget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+# Git's path, or nothing.
+function Get-DeckGit {
+    $cmd = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    return $null
 }
 
 # The dotnet that can build Claude Deck: one with an SDK of version 8 or later.
@@ -144,11 +190,50 @@ function Get-DeckDotnet {
     return $null
 }
 
+# The version of the Evergreen WebView2 Runtime, or nothing when it is not installed. Microsoft's
+# documented check: the "pv" value under the EdgeUpdate Clients key for the runtime's id, in HKLM
+# (the WOW6432Node view on 64-bit Windows; per-machine installs) or HKCU (per-user installs). A
+# version of 0.0.0.0, an empty value or no value means not installed.
+function Get-DeckWebView2Version {
+    $guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+    $keys = @()
+    if ([Environment]::Is64BitOperatingSystem) {
+        $keys += "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$guid"
+    } else {
+        $keys += "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$guid"
+    }
+    $keys += "HKCU:\Software\Microsoft\EdgeUpdate\Clients\$guid"
+    foreach ($key in $keys) {
+        $pv = (Get-ItemProperty -LiteralPath $key -Name pv -ErrorAction SilentlyContinue).pv
+        $version = $null
+        if ($pv -and [version]::TryParse([string]$pv, [ref]$version) -and $version -gt [version]'0.0.0.0') { return [string]$pv }
+    }
+    return $null
+}
+
 function Get-ClaudeCommand {
     if (Test-Path -LiteralPath $claudeNativeExe) { return $claudeNativeExe }
     $cmd = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($cmd) { return $cmd.Source }
     return $null
+}
+
+# Offers to install a missing prerequisite with winget. The caller checks for it again afterwards.
+function Install-DeckPrerequisite {
+    param([string]$Name, [string]$WingetId, [string]$Url, [string]$Note)
+    $winget = Get-DeckWinget
+    if (-not $winget) {
+        Write-Warning "Without winget, $Name can't be installed for you. Get it from $Url."
+        return
+    }
+    if (-not (Read-DeckYesNo "Install $Name now with winget?$Note")) {
+        Write-Warning "Skipped installing $Name. Get it from $Url."
+        return
+    }
+    $wingetArgs = @('install', '--id', $WingetId, '--exact', '--source', 'winget', '--accept-source-agreements', '--accept-package-agreements')
+    $proc = Start-Process -FilePath $winget -ArgumentList $wingetArgs -NoNewWindow -Wait -PassThru
+    if ($proc.ExitCode -ne 0) { Write-Warning "winget couldn't install $Name (exit code $($proc.ExitCode))." }
+    Update-SessionPath
 }
 
 # Signs Claude Code in to the Claude plan if it isn't, so sessions can start. "claude auth status"
@@ -171,15 +256,142 @@ function Confirm-ClaudeSignIn {
     }
 }
 
+# Checks what Claude Deck needs, one item at a time, and offers to install what is missing:
+#   Git       downloads and updates Claude Deck (winget id Git.Git)
+#   Sdk       the .NET 8 SDK, which builds it (Microsoft.DotNet.SDK.8); required, so this throws if it stays missing
+#   WebView2  the Microsoft Edge WebView2 Runtime, which draws the terminal pane (Microsoft.EdgeWebView2Runtime)
+#   Claude    Claude Code (its official installer), signed in to your Claude plan
+# Every offer is a yes/no question, answered Yes by -Yes. Git, WebView2 and Claude Code that stay
+# missing are reported and setup goes on.
+function Confirm-DeckPrerequisites {
+    param([ValidateSet('Git', 'Sdk', 'WebView2', 'Claude')][string[]]$Need = @('Git', 'Sdk', 'WebView2', 'Claude'))
+    $missing = @()
+    if (($Need -contains 'Git') -and -not (Get-DeckGit)) { $missing += 'Git' }
+    if (($Need -contains 'Sdk') -and -not (Get-DeckDotnet)) { $missing += 'Sdk' }
+    if (($Need -contains 'WebView2') -and -not (Get-DeckWebView2Version)) { $missing += 'WebView2' }
+    if (($missing.Count -gt 0) -and -not (Get-DeckWinget)) { Write-Warning $wingetAdvice }
+
+    if ($Need -contains 'Git') {
+        if ($missing -contains 'Git') {
+            Write-Warning 'Git was not found. Claude Deck needs it to check for and apply updates.'
+            Install-DeckPrerequisite -Name 'Git' -WingetId 'Git.Git' -Url 'https://git-scm.com/download/win' -Note ' Windows may ask for administrator approval.'
+            if (Get-DeckGit) {
+                Write-Output 'Git is installed.'
+            } else {
+                Write-Warning 'Git is still missing. Claude Deck runs without it, but cannot update itself until Git is installed.'
+            }
+        } else {
+            Write-Output 'Git found.'
+        }
+    }
+
+    if ($Need -contains 'Sdk') {
+        if ($missing -contains 'Sdk') {
+            Write-Warning 'The .NET 8 SDK, which builds Claude Deck, was not found.'
+            Install-DeckPrerequisite -Name 'the .NET 8 SDK' -WingetId 'Microsoft.DotNet.SDK.8' -Url 'https://dotnet.microsoft.com/download' -Note ' Windows may ask for administrator approval.'
+            if (-not (Get-DeckDotnet)) {
+                throw 'The .NET 8 SDK is still missing. Install it from https://dotnet.microsoft.com/download, open a new PowerShell window, then run this again.'
+            }
+        }
+        Write-Output '.NET SDK found.'
+    }
+
+    if ($Need -contains 'WebView2') {
+        if ($missing -contains 'WebView2') {
+            Write-Warning 'The Microsoft Edge WebView2 Runtime, which draws the terminal pane, was not found. It is part of Windows 11.'
+            Install-DeckPrerequisite -Name 'the Microsoft Edge WebView2 Runtime' -WingetId 'Microsoft.EdgeWebView2Runtime' -Url 'https://developer.microsoft.com/microsoft-edge/webview2#download-the-webview2-runtime' -Note ' Windows may ask for administrator approval.'
+            if (Get-DeckWebView2Version) {
+                Write-Output 'The WebView2 Runtime is installed.'
+            } else {
+                Write-Warning 'The WebView2 Runtime is still missing. Claude Deck cannot draw its terminal pane until it is installed.'
+            }
+        } else {
+            Write-Output 'WebView2 Runtime found.'
+        }
+    }
+
+    if ($Need -contains 'Claude') {
+        if (-not (Get-ClaudeCommand)) {
+            Write-Warning 'Claude Code was not found.'
+            # Claude Code's own installer, the one its docs recommend: unlike the winget package, it keeps Claude Code updated.
+            if (Read-DeckYesNo 'Install Claude Code now with its official installer (https://claude.ai/install.ps1)?') {
+                & $powershellExe -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; irm https://claude.ai/install.ps1 | iex'
+                Update-SessionPath
+            }
+            if (Get-ClaudeCommand) {
+                Write-Output 'Claude Code is installed.'
+            } else {
+                Write-Warning 'Claude Code is still missing. Install it (https://code.claude.com/docs), or set its path later under Claude Deck Preferences > Claude Code.'
+            }
+        }
+        $claudeCmd = Get-ClaudeCommand
+        if ($claudeCmd) { Confirm-ClaudeSignIn -Claude $claudeCmd }
+    }
+}
+
+# For a script that has no Claude Deck source beside it: makes sure Git is present, settles the
+# folder, downloads Claude Deck there with git clone, and returns the folder. A folder that already
+# holds Claude Deck is used as it is. Nothing is downloaded without a Yes (or -Yes). Messages go
+# through Write-Host because the folder is this function's output.
+function Install-DeckSource {
+    param([string]$Folder, [string]$RepoUrl)
+    $git = Get-DeckGit
+    if (-not $git) {
+        Write-Warning 'Git was not found. Claude Deck is downloaded with it.'
+        if (-not (Get-DeckWinget)) { Write-Warning $wingetAdvice }
+        Install-DeckPrerequisite -Name 'Git' -WingetId 'Git.Git' -Url 'https://git-scm.com/download/win' -Note ' Windows may ask for administrator approval.'
+        $git = Get-DeckGit
+        if (-not $git) {
+            throw 'Git is still missing. Install it from https://git-scm.com/download/win, open a new PowerShell window, then run this again.'
+        }
+    }
+    Write-Host $defenderAdvice
+    if (-not $Folder) {
+        $default = Join-Path (Get-Location).Path 'Claude-Deck'
+        $answer = ''
+        if (-not $Yes) {
+            try { $answer = Read-Host "Folder to put Claude Deck in (press Enter for $default)" } catch { $answer = '' }
+        }
+        if ($answer) { $Folder = $answer.Trim().Trim('"') } else { $Folder = $default }
+    }
+    $Folder = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Folder)
+    $launcher = Join-Path $Folder 'Start-ClaudeDeckApp.ps1'
+    if ((Test-Path -LiteralPath $launcher) -and (Test-Path -LiteralPath (Join-Path $Folder 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'))) {
+        Write-Host "Using the Claude Deck copy that is already in $Folder."
+        return $Folder
+    }
+    if ((Test-Path -LiteralPath $Folder) -and (@(Get-ChildItem -LiteralPath $Folder -Force).Count -gt 0)) {
+        throw "$Folder already exists and does not hold Claude Deck. Choose another folder (-InstallTo), or empty this one."
+    }
+    if (-not (Read-DeckYesNo "Download Claude Deck from $RepoUrl into $Folder now?")) {
+        throw 'Claude Deck was not downloaded. Run this again and answer Yes, or add -Yes.'
+    }
+    Write-Host "Downloading Claude Deck into $Folder."
+    & $git clone --quiet -- $RepoUrl $Folder | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "git clone did not finish (exit code $LASTEXITCODE). The lines above say why. Check the network connection and the folder, then run this again."
+    }
+    if (-not (Test-Path -LiteralPath $launcher)) {
+        throw "The download finished, but $launcher is missing. Delete $Folder and run this again."
+    }
+    return $Folder
+}
+
 # The Claude Deck processes running from this folder's build.
 function Get-RunningDeck {
     return @(Get-Process -Name ClaudeDeck -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe })
 }
 
 # Builds the program into the "app" folder. The files of a running Claude Deck are in use, so it
-# has to be closed first.
+# has to be closed first. With -Offer, a missing .NET SDK is offered for install; without it (the
+# update that runs unattended) the build stops with a message instead.
 function Build-Deck {
+    param([switch]$Offer)
     $dotnet = Get-DeckDotnet
+    if ((-not $dotnet) -and $Offer) {
+        Confirm-DeckPrerequisites -Need 'Sdk'
+        $dotnet = Get-DeckDotnet
+    }
     if (-not $dotnet) {
         throw 'The .NET 8 SDK (or later), which builds Claude Deck, was not found. Run this script with -Install to install it, or get it from https://dotnet.microsoft.com/download, open a new PowerShell window, then run this again.'
     }
@@ -214,7 +426,7 @@ function Test-DeckOutdated {
 }
 
 function Start-Deck {
-    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck }
+    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck -Offer }
     try {
         Start-Process -FilePath $exe -WorkingDirectory $appDir
     } catch {
@@ -250,52 +462,98 @@ function Remove-DeckStartup {
     }
 }
 
-if ($Install) {
-    if (-not (Get-DeckDotnet)) {
-        Write-Warning 'The .NET 8 SDK, which builds Claude Deck, was not found.'
-        Install-DeckPrerequisite -Name 'the .NET 8 SDK' -WingetId 'Microsoft.DotNet.SDK.8' -Url 'https://dotnet.microsoft.com/download' -Note ' Windows may ask for administrator approval.'
-        if (-not (Get-DeckDotnet)) {
-            throw 'The .NET 8 SDK is still missing. Install it from https://dotnet.microsoft.com/download, open a new PowerShell window, then run this again.'
+# Clears what the retired browser version of Claude Deck left behind: a server that may still be
+# running (both versions keep the same session list, so only one may run), its "Start Claude Deck"
+# shortcuts and the older Startup-folder shortcut, and its "Claude Deck" sign-in task. A PC that
+# never ran it has nothing here, and this prints nothing.
+function Remove-DeckBrowserVersion {
+    param(
+        [string]$DataDir = $dataDir,
+        [string[]]$ShortcutPaths = $browserShortcuts,
+        [string]$TaskName = $browserTaskName
+    )
+    # A browser-version server records its port and process in runtime.json and its access token
+    # in secret.json. Ask it to stop, as its own -Uninstall did.
+    $runtime = Join-Path $DataDir 'runtime.json'
+    $secret = Join-Path $DataDir 'secret.json'
+    if ((Test-Path -LiteralPath $runtime) -and (Test-Path -LiteralPath $secret)) {
+        $rt = $null
+        try { $rt = Get-Content -LiteralPath $runtime -Raw | ConvertFrom-Json } catch { $rt = $null }
+        $serverPid = 0
+        $serverPort = 0
+        if ($rt -and [int]::TryParse([string]$rt.pid, [ref]$serverPid) -and [int]::TryParse([string]$rt.port, [ref]$serverPort) -and ($serverPid -gt 0) -and ($serverPid -ne $PID) -and (Get-Process -Id $serverPid -ErrorAction SilentlyContinue)) {
+            try {
+                $token = (Get-Content -LiteralPath $secret -Raw | ConvertFrom-Json).token
+                Invoke-RestMethod -Method Post -Uri ('http://127.0.0.1:{0}/api/shutdown' -f $serverPort) -Headers @{ 'x-deck-token' = $token } -TimeoutSec 10 | Out-Null
+                Write-Output 'Stopped the browser version of Claude Deck.'
+            } catch {
+                Write-Warning "Could not stop the browser version of Claude Deck: $($_.Exception.Message) If its window is still open, close it before using the app."
+            }
         }
     }
-    Write-Output '.NET SDK found.'
-    if (-not (Get-ClaudeCommand)) {
-        Write-Warning 'Claude Code was not found.'
-        # Claude Code's own installer, the one its docs recommend: unlike the winget package, it keeps Claude Code updated.
-        if (Read-DeckYesNo 'Install Claude Code now with its official installer (https://claude.ai/install.ps1)?') {
-            & $powershellExe -NoProfile -ExecutionPolicy Bypass -Command '[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; irm https://claude.ai/install.ps1 | iex'
-            Update-SessionPath
-        }
-        if (Get-ClaudeCommand) {
-            Write-Output 'Claude Code is installed.'
-        } else {
-            Write-Warning 'Claude Code is still missing. Install it (https://code.claude.com/docs), or set its path later under Claude Deck Preferences > Claude Code.'
+
+    foreach ($p in $ShortcutPaths) { Remove-DeckFile -Path $p }
+
+    $task = $null
+    try { $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue } catch { $task = $null }
+    if ($task) {
+        try {
+            Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
+            Write-Output "Removed the '$TaskName' sign-in task."
+        } catch {
+            Write-Warning "Could not remove the '$TaskName' sign-in task: $($_.Exception.Message) Remove it in Task Scheduler."
         }
     }
-    $claudeCmd = Get-ClaudeCommand
-    if ($claudeCmd) { Confirm-ClaudeSignIn -Claude $claudeCmd }
+}
+
+# The whole first-time setup: prerequisites, clean-up of the browser version, build, shortcuts, start.
+function Install-Deck {
+    Confirm-DeckPrerequisites
+    Remove-DeckBrowserVersion
     Build-Deck
     foreach ($p in $shortcutPaths) { New-DeckShortcut -Path $p }
     Start-Deck
     Write-Output 'Claude Deck is installed and running. To keep it on the taskbar, right-click its taskbar button and choose "Pin to taskbar".'
+}
+
+# No Claude Deck source beside this script (it was downloaded on its own): download Claude Deck,
+# then run the installer from that copy in this window.
+if (-not (Test-DeckSource -ScriptPath $scriptPath)) {
+    if ($Build -or $Update -or $Uninstall -or $InstallShortcut -or $InstallStartup -or $RemoveStartup) {
+        throw 'There is no Claude Deck source beside this script, so there is nothing to build, update or remove. Run the script from inside a Claude Deck folder, or run it with no switches to download and install Claude Deck.'
+    }
+    Write-Output 'There is no Claude Deck source beside this script. Setting Claude Deck up from scratch.'
+    $folder = Install-DeckSource -Folder $InstallTo -RepoUrl $repoUrl
+    $installer = Join-Path $folder 'Start-ClaudeDeckApp.ps1'
+    $installerArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-Install')
+    if ($Yes) { $installerArgs += '-Yes' }
+    Write-Output "Running the installer from $folder."
+    & $powershellExe @installerArgs
+    if ($LASTEXITCODE -ne 0) { throw "The installer did not finish (exit code $LASTEXITCODE). The lines above say why." }
+    return
+}
+
+if ($Install) {
+    Install-Deck
     return
 }
 
 if ($Uninstall) {
     foreach ($p in $shortcutPaths) { Remove-DeckFile -Path $p }
     Remove-DeckStartup
+    Remove-DeckBrowserVersion
     Write-Output "Your Claude Deck data is still in $dataDir, and the built program in $appDir. Delete those folders to remove them too."
     return
 }
 
 if ($InstallShortcut) {
-    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck }
+    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck -Offer }
     foreach ($p in $shortcutPaths) { New-DeckShortcut -Path $p }
     return
 }
 
 if ($InstallStartup) {
-    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck }
+    if (-not (Test-Path -LiteralPath $exe)) { Build-Deck -Offer }
     Set-ItemProperty -Path $runKey -Name $runName -Value ('"{0}"' -f $exe)
     Write-Output "Claude Deck now starts when you sign in to Windows."
     return
@@ -317,16 +575,23 @@ if ($Update) {
 }
 
 if ($Build) {
-    Build-Deck
+    Build-Deck -Offer
     return
 }
 
-if ((Test-Path -LiteralPath $exe) -and (Test-DeckOutdated)) {
+# No switches. A program that has never been built gets the full first-time setup.
+if (-not (Test-Path -LiteralPath $exe)) {
+    Write-Output 'Claude Deck has not been built on this PC yet. Setting it up first.'
+    Install-Deck
+    return
+}
+
+if (Test-DeckOutdated) {
     if ((Get-RunningDeck).Count -gt 0) {
         Write-Warning 'Claude Deck changed since it was built, but it is running, so it was not built again. Close it and run this again to build and start the new version.'
     } else {
         Write-Output 'Claude Deck changed since it was built. Building it again.'
-        Build-Deck
+        Build-Deck -Offer
     }
 }
 Start-Deck

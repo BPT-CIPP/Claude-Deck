@@ -6,6 +6,36 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.6.0] - 2026-12-11
+
+### Added
+- **First-time setup from one command.** On a PC with no copy of Claude Deck, one line of
+  PowerShell (in the README's Install section and at the end of every release's notes) downloads
+  `Start-ClaudeDeckApp.ps1`, which asks which folder to use, downloads Claude Deck there with Git
+  and installs it. In a copy that has never been built, running the script with no switches does
+  the full setup, the same as `-Install`. `-InstallTo <folder>` skips the folder question.
+- **Dependencies are checked and offered.** The installer checks for Git, the .NET 8 SDK, the
+  Microsoft Edge WebView2 Runtime (new) and Claude Code, and offers to install a missing one:
+  Git, .NET and WebView2 with winget (when winget is missing, it says how to get "App
+  Installer"), Claude Code with its official installer. Each offer is a yes/no question that
+  defaults to No; `-Yes` answers Yes to all of them, for setup without anyone at the keyboard.
+  Building again after a source change offers a missing .NET SDK the same way.
+
+### Changed
+- **One script.** `Start-ClaudeDeckApp.ps1` does everything; its switches and what "Update and
+  restart" runs are unchanged, and `-Update` still never asks a question. `-Install` and
+  `-Uninstall` now also clear what the retired browser version left on a PC (a running server, its
+  "Start Claude Deck" shortcuts and its "Claude Deck" sign-in task), saying nothing when there is
+  nothing to clear.
+- **Release notes end with an "Install or update" section** holding the install command and how an
+  existing copy updates.
+
+### Removed
+- **`Start-ClaudeDeck.ps1`**, the script that moved a PC from the browser version to the app. A PC
+  still on the browser version keeps working data (the app reads the same data folder), but the
+  browser version's "Start Claude Deck" shortcuts and its "Claude Deck" sign-in task ran that
+  script and stop working: run the install command once, and the installer removes them.
+
 ## [2.5.0] - 2026-12-11
 
 ### Added
@@ -986,6 +1016,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.6.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1

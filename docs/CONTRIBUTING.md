@@ -113,7 +113,9 @@ bottom. `npm run verify` (and so CI) fails without it. A change that doesn't bum
 
 **Releases are automatic.** When a merge brings a new version to `main` and the checks have passed
 on that merge commit, `.github/workflows/release.yml` tags it `vX.Y.Z` and publishes a GitHub release whose
-notes are that version's changelog section (`node tools/changelog.js notes X.Y.Z` prints them), with
+notes are that version's changelog section followed by a fixed "Install or update" section with the
+one-line install command (`node tools/changelog.js notes X.Y.Z` prints them; `CHANGELOG.md` itself
+has no install section), with
 the release manifest attached: `claude-deck-vX.Y.Z-manifest.json`, every file in that commit with
 its size and SHA-256, from `node tools/release-manifest.js build <commit>`. It's built from git, not
 a working folder, so it describes exactly what was tagged; `verify` checks a copy against it (see

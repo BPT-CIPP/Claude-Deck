@@ -15,14 +15,17 @@ Code settings editor. It is built on each PC from this repo. **Read
 [docs/NATIVE-APP.md](docs/NATIVE-APP.md) before working on it.**
 
 - `ClaudeDeck.sln`: `src/ClaudeDeck.Core` (logic, each file with its tests), `src/ClaudeDeck.App`
-  (the window), `test/ClaudeDeck.Tests` (xunit). `Start-ClaudeDeckApp.ps1` builds, starts and
-  installs it. NuGet packages: the Windows App SDK, and xunit for tests. Ask before adding any.
+  (the window), `test/ClaudeDeck.Tests` (xunit). `Start-ClaudeDeckApp.ps1`, the one launcher
+  script, takes a PC from nothing to a running program (it downloads the repo when run alone,
+  checks and offers Git, the .NET SDK, WebView2 and Claude Code) and builds, starts, updates and
+  removes it. NuGet packages: the Windows App SDK, and xunit for tests. Ask before adding any.
 - Node.js is a development tool here, not part of the program: the stand-in for `claude.exe` the
   C# tests use (`test/fixtures/fake-claude.js`), the repo's checks, and the release tooling.
   `package.json` holds the version (the program's build and its update check read it there).
 - The browser version (a Node server and an Edge page) was retired in 2.0.0. Its code is in git
-  history, at tag `v1.25.0`. `Start-ClaudeDeck.ps1`, which its shortcuts and sign-in task run, now
-  moves a PC from it to the app. Data files keep the shapes it wrote.
+  history, at tag `v1.25.0`. `Start-ClaudeDeckApp.ps1 -Install` (and `-Uninstall`) clears what it
+  left on a PC: a running server, its shortcuts and its sign-in task. Data files keep the shapes
+  it wrote.
 
 ## Where everything is
 
@@ -44,13 +47,16 @@ dotnet test ClaudeDeck.sln                          # the C# tests (the stand-in
 powershell -NoProfile -File tools\smoke-app.ps1     # runs the real window unattended against a throwaway data
                                                     # folder and saves pictures of it; sends no prompt, clicks nothing
 npm run verify     # syntax + changelog + the Node tests. A Stop hook runs it when .js/.json/.html/.css/.ps1 changed.
-npm run syntax     # parse every .js file, and the launcher scripts with Windows PowerShell 5.1
+npm run syntax     # parse every .js file, and the launcher script with Windows PowerShell 5.1
 npm run changelog  # package.json's version is semver and CHANGELOG.md has a section for it
 npm test           # the node:test suite, test/*.test.js (the repo's tools and hooks)
 node tools/release-manifest.js build [ref] | verify <manifest> [folder]   # the file list each release carries
 node tools/make-icons.js   # regenerate public/icons/claude-deck.ico after changing the mascot grid
 .\Start-ClaudeDeckApp.ps1 -Build                    # builds the program into app\ (close Claude Deck first)
-.\Start-ClaudeDeckApp.ps1                           # starts it, building first when the source changed since the last build
+.\Start-ClaudeDeckApp.ps1                           # starts it, building first when the source changed since the last build;
+                                                    # a copy never built gets the full first-time setup
+.\Start-ClaudeDeckApp.ps1 -Install [-Yes]           # first-time setup: prerequisites (offered with winget), build, shortcuts, start
+                                                    # (-Yes answers every install question; the script run alone downloads the repo first)
 ```
 
 ## Non-negotiables
@@ -92,8 +98,13 @@ node tools/make-icons.js   # regenerate public/icons/claude-deck.ico after chang
   processes, so that ends them, possibly including the session doing the work. Check changes with
   `dotnet test`, `dotnet build` and `tools/smoke-app.ps1` (a throwaway data folder), and leave
   rebuilding the real one to the user.
-- **`Start-ClaudeDeck.ps1` and `Start-ClaudeDeckApp.ps1` stay Windows PowerShell 5.1 compatible and
-  plain ASCII** (5.1 misreads UTF-8 without a BOM). `npm run syntax` parses both with 5.1.
+- **`Start-ClaudeDeckApp.ps1` keeps its name, its place in the repo root and its `-Update`,
+  `-WaitFor`, `-Build`, `-Install`, `-Uninstall`, `-InstallShortcut`, `-InstallStartup` and
+  `-RemoveStartup` switches.** Every installed copy's "Update and restart" runs
+  `Start-ClaudeDeckApp.ps1 -Update -WaitFor <pid>` with the old program, and `-Update` never asks a
+  question. It installs or downloads nothing without a Yes (or `-Yes`).
+- **`Start-ClaudeDeckApp.ps1` stays Windows PowerShell 5.1 compatible and plain ASCII** (5.1
+  misreads UTF-8 without a BOM). `npm run syntax` parses it with 5.1.
 - **Nothing machine-specific in the repo.** No usernames, absolute paths, tokens or one PC's
   quirks. Resolve locations at run time (`DeckPaths`, `ClaudeLocator`); personal notes go in
   `CLAUDE.local.md`.
