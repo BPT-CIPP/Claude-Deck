@@ -382,27 +382,73 @@ public sealed partial class SessionsView : UserControl
         RemoveButton.Visibility = wantRemove && end ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>The title is kept at least this wide (or as wide as it is) before buttons go to More.</summary>
+    private const double MinTitleWidth = 220;
+
+    /// <summary>The status text is dropped below this width, where it would be a stub.</summary>
+    private const double MinStatusWidth = 48;
+
+    /// <summary>How much of a long header the status text keeps before the title takes the rest.</summary>
+    private const double StatusShare = 130;
+
     /// <summary>
-    /// Compares the room the command bar's column has with the width its buttons need, measured with
-    /// all of them shown. The column is the leftover of the header and does not depend on the bar's
-    /// own content, so the answer is the same on every pass and the buttons cannot flip back and forth.
+    /// Lays the header out in the width it has: the lamp, the primary button and the command bar keep
+    /// their own widths, buttons go to the More menu one at a time while the title would be squeezed
+    /// below <see cref="MinTitleWidth"/>, then the status text and the title trim with an ellipsis
+    /// into what is left. Everything is worked out from the header's own width, so a pass gives the
+    /// same answer every time and nothing flips back and forth.
     /// </summary>
     private void UpdateHeaderFit()
     {
         if (Header.Visibility != Visibility.Visible) return;
-        var room = Header.ColumnDefinitions[4].ActualWidth;
-        if (room <= 0) return; // not laid out yet; the header's SizeChanged comes after it is
-        // Each step hides one more button; the first step whose bar fits the room wins.
+        var total = Header.ActualWidth - Header.Padding.Left - Header.Padding.Right;
+        if (total <= 0) return; // not laid out yet; the header's SizeChanged comes after it is
+        var gap = Header.ColumnSpacing;
+        var unlimited = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        double Natural(FrameworkElement e)
+        {
+            e.Measure(unlimited);
+            return e.Visibility == Visibility.Visible ? e.DesiredSize.Width : 0;
+        }
+
+        var fixedWidth = Natural(HeaderLamp) + Natural(PrimaryButton) + 4 * gap;
+        var title = NameBox.Visibility == Visibility.Visible ? Math.Max(NameBox.MinWidth, Natural(NameBox)) : Natural(NameText);
+        TagChip.Visibility = Selected is { IsExternal: false } ? Visibility.Visible : Visibility.Collapsed;
+        var tag = Natural(TagChip);
+        var status = Natural(StatusLine);
+        var infoGap = 10.0; // the spacing between the tag and the status text, in the info cell's own grid
+        var floor = Math.Min(title, MinTitleWidth) + tag + infoGap;
+
+        // Each step hides one more button; the first step whose bar leaves the title its floor wins.
         var chosen = HideSteps[^1];
+        var bar = 0.0;
         foreach (var step in HideSteps)
         {
             hidden = step;
             ShowHeaderButtons();
-            HeaderBar.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-            if (HeaderBar.DesiredSize.Width <= room) { chosen = step; break; }
+            bar = Natural(HeaderBar);
+            if (fixedWidth + bar + floor <= total) { chosen = step; break; }
         }
         hidden = chosen;
         ShowHeaderButtons();
+        bar = Natural(HeaderBar);
+        // With every button already in More and still no room for the title, the tag chip goes too
+        // (the More menu has the Tag item).
+        if (fixedWidth + bar + floor > total && tag > 0)
+        {
+            TagChip.Visibility = Visibility.Collapsed;
+            tag = 0;
+        }
+
+        // The room for the title, tag and status: the title keeps most of it, the status text gets
+        // what remains (at least a stub's worth, or it goes), and the title trims into its share.
+        var room = Math.Max(0, total - fixedWidth - bar);
+        var titleWidth = Math.Clamp(room - tag - infoGap - Math.Min(status, StatusShare), Math.Min(title, MinTitleWidth), title);
+        titleWidth = Math.Min(titleWidth, Math.Max(0, room - tag - infoGap));
+        var statusWidth = Math.Clamp(room - titleWidth - tag - infoGap, 0, status);
+        if (statusWidth < MinStatusWidth) statusWidth = 0;
+        NameColumn.Width = new GridLength(Math.Ceiling(titleWidth) + (titleWidth >= title ? 1 : 0));
+        InfoColumn.Width = new GridLength(tag + infoGap + statusWidth + (statusWidth >= status ? 1 : 0));
     }
 
     private void ShowFacts(SessionView s)
@@ -807,6 +853,7 @@ public sealed partial class SessionsView : UserControl
         NameBox.Text = s.Name != "" ? s.Name : NameText.Text;
         NameText.Visibility = Visibility.Collapsed;
         NameBox.Visibility = Visibility.Visible;
+        UpdateHeaderFit();
         NameBox.Focus(FocusState.Keyboard);
         NameBox.SelectAll();
     }
@@ -816,6 +863,7 @@ public sealed partial class SessionsView : UserControl
         if (NameBox.Visibility != Visibility.Visible) return;
         NameBox.Visibility = Visibility.Collapsed;
         NameText.Visibility = Visibility.Visible;
+        UpdateHeaderFit();
         if (save && Selected is { IsExternal: false } s)
         {
             Try(() => Deck.Terminals.Update(s.Id, name: NameBox.Text));

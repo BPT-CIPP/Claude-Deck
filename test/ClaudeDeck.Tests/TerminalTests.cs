@@ -12,6 +12,7 @@ public class TerminalTests
         private readonly MemoryStream drawn = new();
         public List<string> Events { get; } = [];
         public bool Ended { get; private set; }
+        public long Bytes { get; private set; }
 
         public string Text()
         {
@@ -25,6 +26,7 @@ public class TerminalTests
         public void Data(byte[] bytes)
         {
             Events.Add("data");
+            Bytes += bytes.Length;
             lock (drawn) drawn.Write(bytes);
         }
 
@@ -107,6 +109,33 @@ public class TerminalTests
             Assert.Null(terms.Find(term.Id));
             terms.SaveNow();
             Assert.Null(new TerminalManager(file).Find(term.Id));
+        }
+        finally
+        {
+            await terms.EndAll();
+        }
+    }
+
+    [Fact]
+    public async Task A_screen_drawn_once_is_drawn_again_for_a_viewer_after_more_output_than_is_kept()
+    {
+        // The console writes only what changed. After more than the 512 KB kept, the oldest output
+        // is gone, and what was drawn once and never changed (the footer) is in none of what is left.
+        Box.SavePrefs(new JsonObject { ["claudePath"] = Box.RedrawClaude });
+        var terms = new TerminalManager(Path.Combine(Box.Root, "terminals-redraw.json"));
+        try
+        {
+            var term = terms.Create(new() { Mode = "new", Cwd = Box.Root, Name = "Redraw" });
+            var first = new Viewer();
+            var detach = terms.Attach(term.Id, first);
+            await Box.Until(() => first.Text().Contains("bypass permissions on"), 30000, "the footer");
+            await Box.Until(() => first.Text().Contains("flood done"), 60000, "the rows rewritten until more than the kept output has passed");
+            Assert.True(first.Bytes > 600 * 1024, $"only {first.Bytes} bytes were written");
+            detach.Dispose();
+
+            var later = new Viewer();
+            using var attached = terms.Attach(term.Id, later);
+            await Box.Until(() => later.Text().Contains("bypass permissions on"), 15000, "the footer drawn again for a viewer that comes later");
         }
         finally
         {

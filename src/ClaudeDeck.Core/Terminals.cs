@@ -70,6 +70,12 @@ public sealed class TerminalManager
         public int Rows = DefaultSize.Rows;
         public readonly List<byte[]> Scrollback = [];
         public int ScrollbackSize;
+        // Chunks dropped off the front of the kept output so far, and the count of chunks
+        // (dropped or kept) before the last full repaint of the screen. Once the front has been
+        // dropped past that repaint, the kept output no longer builds the screen (see Repaint).
+        public long Dropped;
+        public long BaselineAt;
+        public bool Stale => Dropped > BaselineAt;
         public readonly List<ITerminalViewer> Viewers = [];
         public string Command = "";
         public string? Note;
@@ -151,6 +157,7 @@ public sealed class TerminalManager
             term.Note = term.LaunchError = null;
             term.Scrollback.Clear();
             term.ScrollbackSize = 0;
+            term.Dropped = term.BaselineAt = 0;
             term.ClaudePid = null;
             try
             {
@@ -232,6 +239,7 @@ public sealed class TerminalManager
             {
                 term.ScrollbackSize -= term.Scrollback[0].Length;
                 term.Scrollback.RemoveAt(0);
+                term.Dropped++;
             }
             foreach (var viewer in term.Viewers) viewer.Data(chunk);
         }
@@ -341,10 +349,44 @@ public sealed class TerminalManager
             viewer.Reset();
             if (term.Scrollback.Count > 0) viewer.Data(term.Scrollback.SelectMany(chunk => chunk).ToArray());
             viewer.Live();
+            if (term.Pty is not null && term.Stale) Repaint(term);
             if (term.Pty is null) viewer.Exit(term.ExitCode);
             term.Viewers.Add(viewer);
             return new Detach(() => { lock (sync) term.Viewers.Remove(viewer); });
         }
+    }
+
+    /// <summary>
+    /// The console writes only what changed on its screen, so the kept output builds the screen
+    /// only from its very beginning (or from a repaint). Once the oldest output has been dropped to
+    /// stay within the cap, replaying the rest leaves holes: whatever was drawn once and not changed
+    /// since (the rules around the prompt, the footer) is missing, and Claude Code, which also
+    /// redraws only what changed, never draws it again. A change of the console's size makes both
+    /// the console and Claude Code draw the whole screen, so the size is nudged by a row and put
+    /// back, and the kept output counts from there.
+    /// </summary>
+    private void Repaint(Term term)
+    {
+        var pty = term.Pty!;
+        term.BaselineAt = term.Dropped + term.Scrollback.Count;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                lock (sync)
+                {
+                    if (term.Pty != pty) return;
+                    pty.Resize(term.Cols, term.Rows > MinSize.Rows ? term.Rows - 1 : term.Rows + 1);
+                }
+                await Task.Delay(150);
+                lock (sync)
+                {
+                    if (term.Pty != pty) return;
+                    pty.Resize(term.Cols, term.Rows);
+                }
+            }
+            catch { /* the console closed */ }
+        });
     }
 
     private sealed class Detach(Action action) : IDisposable

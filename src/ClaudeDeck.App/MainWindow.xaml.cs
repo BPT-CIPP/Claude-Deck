@@ -29,6 +29,12 @@ public sealed partial class MainWindow : Window
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(Bar);
+        // Below this the three panes (navigation, session list, session) no longer fit side by side.
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = MinWindowWidth;
+            presenter.PreferredMinimumHeight = MinWindowHeight;
+        }
         var icon = Path.Combine(AppContext.BaseDirectory, "claude-deck.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         ApplyTheme();
@@ -169,6 +175,9 @@ public sealed partial class MainWindow : Window
         // and the window around it beside it, as <name>.window.png.
         if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE") is { Length: > 0 } picture) _ = CaptureThenClose(picture);
     }
+
+    /// <summary>The smallest the window can be made, in pixels.</summary>
+    private const int MinWindowWidth = 720, MinWindowHeight = 520;
 
     private bool shuttingDown;
 
@@ -515,6 +524,28 @@ public sealed partial class MainWindow : Window
             return Deck.History.List().FirstOrDefault();
         }) is { } recent) ChangesWanted?.Invoke(recent.SessionId, recent.Title ?? "Untitled conversation", "history");
         await Task.Delay(TimeSpan.FromSeconds(seconds));
+        // With CLAUDE_DECK_CAPTURE_SWITCH, a second session is started and shown, then the first is shown again.
+        if (Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_SWITCH") == "1" && Deck.Terminals.List().FirstOrDefault() is { } first)
+        {
+            var folder2 = Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_START") ?? "";
+            var second = Deck.Terminals.Create(new LaunchOptions { Cwd = folder2, Name = "Second", Color = "red" });
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            sessions.Select(second.Id, focus: false);
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            sessions.Select(first.Id, focus: false);
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+        // With CLAUDE_DECK_CAPTURE_SELECT, "outside" picks the outside session with the longest title
+        // (the header at its widest), and "ended" ends the started session and picks it.
+        var pick = Environment.GetEnvironmentVariable("CLAUDE_DECK_CAPTURE_SELECT");
+        if (pick == "outside" && Deck.Live.Sessions.Where(x => x.IsExternal).OrderByDescending(x => (x.Name != "" ? x.Name : x.Title ?? "").Length).FirstOrDefault() is { } outside)
+            sessions.Select(outside.Id, focus: false);
+        else if (pick == "ended" && Deck.Live.Sessions.FirstOrDefault(x => !x.IsExternal) is { } own)
+        {
+            try { await Deck.Terminals.End(own.Id, remove: false); } catch (UserError error) { Log.Write($"Capture: {error.Message}"); }
+            await Task.Delay(TimeSpan.FromSeconds(2));
+            sessions.Select(own.Id, focus: false);
+        }
         // With CLAUDE_DECK_CAPTURE_SIZE ("width,height", or "width,height,x,y" to move it too, in
         // pixels), the window is resized first and pictured a moment after, to check that it lays
         // itself out again, on another monitor as well.
