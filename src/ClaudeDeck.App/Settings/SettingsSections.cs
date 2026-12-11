@@ -100,11 +100,12 @@ public sealed partial class SettingsPage
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
 
-    private static ScrollViewer Scrolled(StackPanel content)
+    /// <summary>A scrolling page. Card and form pages pass <paramref name="capped"/>; tables and editors stay full width.</summary>
+    private static ScrollViewer Scrolled(StackPanel content, bool capped = false)
     {
         content.Padding = new Thickness(24, 12, 24, 24);
         content.HorizontalAlignment = HorizontalAlignment.Stretch;
-        return new ScrollViewer { Content = content, HorizontalScrollMode = ScrollMode.Disabled };
+        return new ScrollViewer { Content = capped ? Ui.FormWidth(content) : content, HorizontalScrollMode = ScrollMode.Disabled };
     }
 
     private static TextBlock Note(string text)
@@ -147,6 +148,8 @@ public sealed partial class SettingsPage
         block.MaxLines = 3;
         block.TextTrimming = TextTrimming.CharacterEllipsis;
         block.IsTextSelectionEnabled = true;
+        block.MaxWidth = Ui.Size("DeckReadingMaxWidth");
+        block.HorizontalAlignment = HorizontalAlignment.Left;
         if (text.Length <= 180 && !text.Contains('\n')) return block;
         var more = new HyperlinkButton { Content = "Show more", Padding = new Thickness(0), FontSize = 12 };
         more.Click += (_, _) =>
@@ -434,7 +437,7 @@ public sealed partial class SettingsPage
         if (schema is null) panel.Children.Add(Note(schemaError ?? "The settings schema is still being read."));
         foreach (var (key, name) in Common)
             if (schemaByKey.TryGetValue(key, out var entry)) panel.Children.Add(SettingCard(TopLevel(entry, name)));
-        return Scrolled(panel);
+        return Scrolled(panel, capped: true);
     }
 
     // ---- All settings ----------------------------------------------------------------------------
@@ -527,7 +530,7 @@ public sealed partial class SettingsPage
             Filter();
         };
         Filter();
-        return Scrolled(panel);
+        return Scrolled(panel, capped: true);
     }
 
     // ---- Permissions -----------------------------------------------------------------------------
@@ -539,7 +542,7 @@ public sealed partial class SettingsPage
         panel.Children.Add(SettingCard(new Slot("permissions.defaultMode", "Default permission mode", modeEntry,
             () => (model?["permissions"] as JsonObject)?["defaultMode"], () => (original["permissions"] as JsonObject)?["defaultMode"], value => SetPermission("defaultMode", value))));
         foreach (var (name, title, note, placeholder) in PermissionLists) panel.Children.Add(RuleList(name, title, note, placeholder));
-        return Scrolled(panel);
+        return Scrolled(panel, capped: true);
     }
 
     /// <summary>One permission list: its entries, each with Remove, and a box to add one.</summary>
@@ -743,7 +746,7 @@ public sealed partial class SettingsPage
         var card = Card(new StackPanel { Spacing = 8, Children = { rows, problem, add } });
         panel.Children.Add(card);
         panel.Children.Add(billing);
-        return Scrolled(panel);
+        return Scrolled(panel, capped: true);
     }
 
     // ---- Raw JSON --------------------------------------------------------------------------------

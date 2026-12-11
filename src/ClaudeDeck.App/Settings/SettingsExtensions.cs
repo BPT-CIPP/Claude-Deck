@@ -213,7 +213,7 @@ public sealed partial class SettingsPage
         if (cliBusy) panel.Children.Add(Ui.Text("Claude Code is working on a change. The controls are off until it finishes.", "DeckCaptionStyle"));
         if (pluginTab == "browse") BrowsePlugins(panel, pluginList);
         else InstalledPlugins(panel, pluginList);
-        return Scrolled(panel);
+        return Scrolled(panel, capped: true);
     }
 
     /// <summary>A plugin's row: something on the left or right, then its name, where it is from, and what it does.</summary>
@@ -236,6 +236,8 @@ public sealed partial class SettingsPage
         {
             var what = Ui.Text(description, "DeckCaptionStyle");
             what.MaxLines = 3;
+            what.MaxWidth = Ui.Size("DeckReadingMaxWidth");
+            what.HorizontalAlignment = HorizontalAlignment.Left;
             what.TextTrimming = TextTrimming.CharacterEllipsis;
             ToolTipService.SetToolTip(what, description);
             text.Children.Add(what);

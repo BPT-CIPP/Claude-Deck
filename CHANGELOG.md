@@ -6,6 +6,14 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [Unreleased]
+
+### Changed
+- **Preferences and the card pages of Claude Code settings stop at 1,120 px and stay left-aligned**
+  on a wide window (Common, All settings, Permissions, Environment and Plugins). Setting and
+  plugin descriptions wrap at 760 px. Tables and editors (Plugin marketplaces, MCP servers,
+  Raw JSON, CLAUDE.md) keep the full width.
+
 ## [2.4.0] - 2026-12-11
 
 ### Added

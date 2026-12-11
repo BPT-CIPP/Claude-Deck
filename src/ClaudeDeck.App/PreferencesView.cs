@@ -41,7 +41,7 @@ internal sealed class PreferencesView : UserControl
 
     public PreferencesView()
     {
-        Content = new ScrollViewer { Content = page };
+        Content = new ScrollViewer { Content = Ui.FormWidth(page) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(search, "Search preferences");
         ToolTipService.SetToolTip(search, "Search preferences (Ctrl+F or /)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
