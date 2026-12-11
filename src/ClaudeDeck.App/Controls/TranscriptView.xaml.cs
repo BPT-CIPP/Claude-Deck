@@ -29,6 +29,7 @@ public sealed partial class TranscriptView : UserControl
     private int current = -1;
     private int findVersion;
     private bool loading;
+    private Control? returnFocus;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? findTimer;
 
     public TranscriptView()
@@ -56,7 +57,6 @@ public sealed partial class TranscriptView : UserControl
         Unloaded += (_, _) => Themes.Changed -= Rebuild;
         ActualThemeChanged += (_, _) => Rebuild();
         SizeChanged += (_, e) => PreviousLabel.Visibility = NextLabel.Visibility = e.NewSize.Width >= 560 ? Visibility.Visible : Visibility.Collapsed;
-        Show();
     }
 
     // ---- what the page gives it ----------------------------------------------------------------
@@ -111,6 +111,7 @@ public sealed partial class TranscriptView : UserControl
     /// <summary>Opens the find strip with the cursor in it; with <paramref name="query"/>, searching for it.</summary>
     public void Find(string? query = null)
     {
+        if (FindStrip.Visibility != Visibility.Visible && FocusManager.GetFocusedElement(XamlRoot) is Control focused) returnFocus = focused;
         FindStrip.Visibility = Visibility.Visible;
         if (query is not null) FindBox.Text = query;
         FindBox.Focus(FocusState.Keyboard);
@@ -120,8 +121,12 @@ public sealed partial class TranscriptView : UserControl
 
     public void CloseFind()
     {
+        // Focus goes back to where it was before find opened (or to the conversation), so keyboard and Narrator users keep their place.
+        var back = returnFocus is { IsLoaded: true } ? returnFocus : null;
+        returnFocus = null;
         FindStrip.Visibility = Visibility.Collapsed;
         Clear();
+        if (back is null || !back.Focus(FocusState.Programmatic)) Scroller.Focus(FocusState.Programmatic);
     }
 
     private void Show()
@@ -199,7 +204,7 @@ public sealed partial class TranscriptView : UserControl
         return stack;
     }
 
-    /// <summary>A tool call as one line, opening to the whole of what it was given.</summary>
+    /// <summary>A tool call as one line, opening to what it was given with its line breaks (cut at a few thousand characters).</summary>
     private static UIElement ToolRow(TranscriptEntry entry, List<TextBlock> units)
     {
         var detail = entry.Item.Detail ?? "";
@@ -212,7 +217,7 @@ public sealed partial class TranscriptView : UserControl
             line.Margin = new Thickness(8, 6, 0, 6);
             return line;
         }
-        var full = new TextBlock { Style = Ui.Style("DeckCodeStyle"), Text = detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
+        var full = new TextBlock { Style = Ui.Style("DeckCodeStyle"), Text = entry.Item.Body ?? detail, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true };
         var expander = new Expander
         {
             Header = line, Content = full, HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,

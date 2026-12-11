@@ -710,7 +710,7 @@ public sealed partial class HistoryPage : UserControl
         Item("Copy session ID", () => Deck.Copy(entry.SessionId));
         var empty = previewRead is { Count: 0 } read && read.Id == entry.SessionId;
         items.Add(Ui.MenuItem("Export...", () => _ = Export(entry), enabled: !empty, whyDisabled: "Nothing to export yet", glyph: "\uE74E"));
-        items.Add(Ui.MenuItem("Find in conversation", () => Transcript.Find(), enabled: !empty, whyDisabled: "Nothing to find yet", keys: "Ctrl+F", glyph: "\uE721"));
+        items.Add(Ui.MenuItem("Find in conversation", () => Transcript.Find(), enabled: !empty, whyDisabled: "Nothing to find yet", glyph: "\uE721"));
         items.Add(new MenuFlyoutSeparator());
         var tag = new MenuFlyoutSubItem { Text = "Tag" };
         foreach (var item in Deck.TagItems(entry.Color, ActualTheme, color => SetTags([entry], color), this)) tag.Items.Add(item);
@@ -879,7 +879,7 @@ public sealed partial class HistoryPage : UserControl
         ErrorBar.IsOpen = false;
         var title = entry.Title ?? entry.Meta.Title ?? "Untitled conversation";
         List<TranscriptItem> items;
-        try { items = await Task.Run(() => History.ReadTranscript(entry.Meta.File, 100_000)); }
+        try { items = await Task.Run(() => History.ReadTranscriptWhole(entry.Meta.File)); }
         catch (IOException ex)
         {
             ShowError($"Couldn't read this conversation to export it: {ex.Message}");

@@ -87,4 +87,16 @@ public class TranscriptExportTests
     {
         Assert.Equal(80, TranscriptExport.FileName(new string('x', 200)).Length);
     }
+
+    [Fact]
+    public void A_reply_left_inside_a_code_fence_is_closed_so_later_turns_stay_outside_it()
+    {
+        var text = TranscriptExport.ToMarkdown("t", [new TranscriptItem("assistant", "Here:\n```powershell\nGet-Item"), new TranscriptItem("user", "next")]);
+        Assert.Equal("# t\n\n## Claude\n\nHere:\n```powershell\nGet-Item\n```\n\n## You\n\nnext\n", text);
+        // A fence that was closed, and a longer fence holding a shorter one, are left as they are.
+        var closed = "```\ncode\n```";
+        var nested = "````md\n```\ninner\n```\n````";
+        Assert.Equal($"# t\n\n## Claude\n\n{closed}\n", TranscriptExport.ToMarkdown("t", [new TranscriptItem("assistant", closed)]));
+        Assert.Equal($"# t\n\n## Claude\n\n{nested}\n", TranscriptExport.ToMarkdown("t", [new TranscriptItem("assistant", nested)]));
+    }
 }

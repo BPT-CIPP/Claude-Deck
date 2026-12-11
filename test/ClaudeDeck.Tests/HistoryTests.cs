@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ClaudeDeck;
@@ -209,5 +210,36 @@ public class HistoryTests
         // Rewritten (shorter): read again from the start.
         t.Write(t.Record("user", new { role = "user", content = "Z" }));
         Assert.Equal(["Z"], History.ReadTranscript(t.File, 50).Select(i => i.Text));
+    }
+
+    [Fact]
+    public void ReadTranscriptWhole_keeps_long_messages_and_tool_inputs_uncut()
+    {
+        var t = new Transcript("C--work-whole");
+        var longReply = "```powershell\n" + string.Join("\n", Enumerable.Range(0, 1500).Select(n => $"Write-Output {n}")) + "\n```";
+        var longPrompt = new string('p', 7000);
+        var script = "cat <<'EOF' > fix.ps1\n" + new string('x', 300) + "\nEOF";
+        t.Write(
+            t.Record("user", new { role = "user", content = longPrompt }),
+            t.Record("assistant", new { id = "m", content = new object[] { new { type = "text", text = longReply }, new { type = "tool_use", name = "Bash", input = new { command = script } } } }));
+        var cut = History.ReadTranscript(t.File, 50);
+        Assert.EndsWith("…", cut[0].Text);
+        Assert.EndsWith("…", cut[1].Text);
+        Assert.Contains("\n", cut[2].Body); // the expanded body keeps its line breaks
+        var whole = History.ReadTranscriptWhole(t.File);
+        Assert.Equal(longPrompt, whole[0].Text);
+        Assert.Equal(longReply, whole[1].Text);
+        Assert.Equal(Regex.Replace(script, @"\s+", " "), whole[2].Detail);
+        Assert.Equal(script, whole[2].Body);
+    }
+
+    [Fact]
+    public void A_short_one_line_tool_input_has_no_separate_body()
+    {
+        var t = new Transcript("C--work-body");
+        t.Write(t.Record("assistant", new { id = "m", content = new object[] { new { type = "tool_use", name = "Bash", input = new { command = "git status" } } } }));
+        var item = History.ReadTranscript(t.File, 50)[0];
+        Assert.Equal("git status", item.Detail);
+        Assert.Null(item.Body);
     }
 }

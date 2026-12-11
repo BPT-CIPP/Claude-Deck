@@ -28,7 +28,7 @@ public static partial class TranscriptExport
             tools = false;
             text.Append("\n## ").Append(item.Kind == "user" ? "You" : "Claude").Append('\n');
             if (Stamp(item.Ts, zone) is { } at) text.Append('\n').Append('_').Append(at).Append("_\n");
-            text.Append('\n').Append(Body(item)).Append('\n');
+            text.Append('\n').Append(CloseFence(Body(item))).Append('\n');
         }
         return text.ToString();
     }
@@ -76,6 +76,24 @@ public static partial class TranscriptExport
     {
         var body = (item.Text ?? "").Trim('\r', '\n');
         return item.Images > 0 ? $"{body}\n\n[{item.Images} image{(item.Images == 1 ? "" : "s")}]".Trim('\n') : body;
+    }
+
+    /// <summary>The text with its last code fence closed when it was left open, so what follows it in a file stays outside the code.</summary>
+    private static string CloseFence(string text)
+    {
+        char mark = '\0';
+        var length = 0;
+        foreach (var raw in text.Split('\n'))
+        {
+            var line = raw.TrimEnd('\r').TrimStart(' ');
+            if (raw.Length - raw.TrimStart(' ').Length > 3 || line.Length < 3 || (line[0] != '`' && line[0] != '~')) continue;
+            var run = 0;
+            while (run < line.Length && line[run] == line[0]) run++;
+            if (run < 3) continue;
+            if (length == 0) { mark = line[0]; length = run; }
+            else if (line[0] == mark && run >= length && line[run..].Trim() == "") length = 0;
+        }
+        return length == 0 ? text : text + "\n" + new string(mark, length);
     }
 
     private static string? Stamp(long? ts, TimeZoneInfo? zone) =>
