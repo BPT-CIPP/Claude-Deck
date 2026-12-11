@@ -103,8 +103,7 @@ public sealed partial class SettingsPage
     private static ScrollViewer Scrolled(StackPanel content)
     {
         content.Padding = new Thickness(24, 12, 24, 24);
-        content.MaxWidth = 1040;
-        content.HorizontalAlignment = HorizontalAlignment.Left;
+        content.HorizontalAlignment = HorizontalAlignment.Stretch;
         return new ScrollViewer { Content = content, HorizontalScrollMode = ScrollMode.Disabled };
     }
 

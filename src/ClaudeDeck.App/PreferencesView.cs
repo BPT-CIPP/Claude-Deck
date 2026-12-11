@@ -13,7 +13,7 @@ namespace ClaudeDeck.App;
 internal sealed class PreferencesView : UserControl
 {
     private readonly InfoBar problem = new() { Severity = InfoBarSeverity.Error, IsOpen = false };
-    private readonly StackPanel page = new() { Spacing = 24, MaxWidth = 840, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(24, 16, 24, 24) };
+    private readonly StackPanel page = new() { Spacing = 24, HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(24, 16, 24, 24) };
     private bool filling;
     // Made once, so the typed text and focus survive Fill() putting the page together again.
     private readonly AutoSuggestBox search = new() { PlaceholderText = "Search preferences", QueryIcon = new SymbolIcon(Symbol.Find), Width = 280, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };

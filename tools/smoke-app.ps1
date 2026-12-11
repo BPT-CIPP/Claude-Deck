@@ -4,7 +4,7 @@
 # on this PC are listed, read only.
 #
 #   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
-#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Installed]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Claude <claude path>] [-Switch] [-Installed]
 #
 # By default it builds the Debug program and runs that. -Installed runs the program
 # Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
@@ -14,6 +14,9 @@ param(
   [string]$Theme = '',
   [string]$View = '',
   [string]$Size = '',
+  [string]$Select = '',
+  [string]$Claude = '',
+  [switch]$Switch,
   [switch]$Installed
 )
 $ErrorActionPreference = 'Stop'
@@ -32,7 +35,13 @@ if ($Installed) {
 
 $data = Join-Path $env:TEMP ('claude-deck-smoke-' + [Guid]::NewGuid().ToString('N').Substring(0, 8))
 New-Item -ItemType Directory -Force $data | Out-Null
-if ($Theme) { Set-Content -Path (Join-Path $data 'prefs.json') -Value ('{"theme":"' + $Theme + '"}') -Encoding ASCII }
+if ($Theme -or $Claude) {
+  $prefs = @{}
+  if ($Theme) { $prefs.theme = $Theme }
+  # A stand-in for claude.exe (a .js file runs under Node.js), for checks that need a known screen.
+  if ($Claude) { $prefs.claudePath = $Claude }
+  Set-Content -Path (Join-Path $data 'prefs.json') -Value ($prefs | ConvertTo-Json -Compress) -Encoding ASCII
+}
 $window = [IO.Path]::ChangeExtension($Picture, '.window.png')
 Remove-Item $Picture, $window -ErrorAction SilentlyContinue
 $env:CLAUDE_DECK_DATA = $data
@@ -43,6 +52,10 @@ $env:CLAUDE_DECK_CAPTURE_START = $Folder
 $env:CLAUDE_DECK_CAPTURE_VIEW = $View
 # Resized to this (pixels) before the picture, to check the window lays itself out again.
 $env:CLAUDE_DECK_CAPTURE_SIZE = $Size
+# outside: picks the outside session with the longest title; ended: ends the started session and picks it.
+$env:CLAUDE_DECK_CAPTURE_SELECT = $Select
+# Starts a second session, shows it, then shows the first again, as clicking away and back does.
+if ($Switch) { $env:CLAUDE_DECK_CAPTURE_SWITCH = '1' }
 try {
   $p = Start-Process -FilePath $exe.FullName -PassThru
   if ($p.WaitForExit(60000)) { "exit code: $($p.ExitCode)" } else { $p.Kill(); 'The app was still running after 60 seconds, and was ended.' }
@@ -52,6 +65,6 @@ try {
   $log = Join-Path $data 'logs\claude-deck.log'
   if (Test-Path $log) { 'log:'; Get-Content $log -Tail 30 }
 } finally {
-  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
+  Remove-Item Env:CLAUDE_DECK_DATA, Env:CLAUDE_DECK_CAPTURE, Env:CLAUDE_DECK_CAPTURE_START, Env:CLAUDE_DECK_CAPTURE_VIEW, Env:CLAUDE_DECK_CAPTURE_SIZE, Env:CLAUDE_DECK_CAPTURE_SELECT, Env:CLAUDE_DECK_CAPTURE_SWITCH, Env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC -ErrorAction SilentlyContinue
   Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 }

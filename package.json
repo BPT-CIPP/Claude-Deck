@@ -1,6 +1,6 @@
 {
   "name": "claude-deck",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "description": "A Windows program for running, watching and resuming Claude Code sessions, each one Claude Code's own terminal interface.",
   "private": true,
   "scripts": {

@@ -59,6 +59,13 @@ It runs the real `claude.exe` in the pane, sends no prompt and makes no outbound
 a picture of the view and of the whole window. It clicks nothing: say so when a change was only seen
 in a picture.
 
+More switches set up a state to look at: `-Size 900,650` resizes the window first (the window has a
+minimum size, so a smaller request is raised to it); `-Select outside` shows the outside session with
+the longest title and `-Select ended` ends the started session and shows it; `-Switch` starts a second
+session, shows it and then the first again, as clicking away and back does; `-Claude <file>` runs a
+stand-in for `claude.exe` in the pane, such as `test/fixtures/redraw-claude.js`, which draws the
+prompt's rules and footer once and then writes far more than the 512 KB kept.
+
 ## Probing Claude Code directly
 
 To check how Claude Code behaves (a new message, field or file) without any cost, run it against the

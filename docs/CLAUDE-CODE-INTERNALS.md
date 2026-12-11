@@ -422,6 +422,40 @@ src/pty-host.ps1), checked against 2.1.303:
   there should be paced the same; not measured. Claude Code reads the clipboard itself only for
   images (`Get-Clipboard` in its screenshot path), never for text, so there's no shortcut for a
   text paste. The page shows a note while a big paste is in flight (`public/app.js`, typeInto).
+- ✅ **What the pseudo-console writes is a difference, not a screen** (2.1.341, 2026-12-11, probed with
+  `claude --permission-mode acceptEdits` under `CreatePseudoConsole`, 120x36, no prompt sent). Claude
+  Code draws on the alternate screen (`CSI ?1049 h`, `CSI 2 J`) in 24-bit color (`CSI 38;2;r;g;b m`;
+  the prompt's rules and the footer's `(shift+tab to cycle)` are gray `136` and `153`, the permission
+  mode's name `⏵⏵ accept edits on` is `38;2;175;135;255`). After the first frame, ConPTY sends only the
+  cells that changed (`CSI 31;103 H` then a few characters), and Claude Code itself repaints only what
+  changed. A resize makes both draw everything: ConPTY sends `CSI 8;rows;cols t` and the whole viewport,
+  and Claude Code sends `CSI 2 J` and its whole screen again (checked for 120x36 to 100x30 and back, and
+  for a one-row change and back 150 ms and 700 ms later). Nothing about the color path (SGR, theme,
+  glyphs U+2500 and U+23F5) loses text: a recorded run replayed whole in xterm.js draws the rules and the
+  footer.
+- ✅ **Replaying a cut-off difference leaves holes** (2026-12-11, reproduced in the window with
+  `test/fixtures/redraw-claude.js`, which draws what Claude Code draws and then rewrites the rows
+  between): `TerminalManager` keeps the last 512 KB of output and replays it when a session is shown
+  again. Once the oldest chunks are dropped, what was drawn once and never changed since is in none of
+  what remains: the rules above and below the prompt, the footer's left part, the header. Claude Code
+  does not draw them again, so they stay blank (the footer's right part, redrawn every few seconds,
+  stays). This is the owner's "the lines in the prompt box aren't rendering": it needs more than 512 KB
+  of output since the last full draw (the stand-in wrote about 30 KB a second; the rate of a real busy
+  turn was not measured) and a switch to another session and back. Fix: when a viewer attaches and the front has been dropped past the last full draw,
+  the console's size is nudged by a row and put back (`TerminalManager.Repaint`), which makes
+  both ConPTY and Claude Code draw the whole screen. An ended session cannot be repainted; its screen
+  keeps whatever holes the cut left. ⚠️ Inferred, not shown to be the owner's cause: the mechanism is
+  reproduced with a stand-in that floods on purpose; no real session was measured writing 512 KB
+  between full draws, and the owner's partly drawn footer ("(shift+tab to cycle)" present, the
+  mode label before it missing) is unexplained by it. Every repaint is now logged (`Terminal <id>:
+  repainting a screen ...` in claude-deck.log); a blank-rules sighting with no such line rules this
+  path out. The one-time modes (`CSI ? 1049 h` alternate screen, `?2004`, `?1004`, mouse, `?25`) are
+  tracked as output passes and sent to the viewer after its reset, because they sit in the dropped
+  front too (`TerminalModes`).
+- ⚠️ A probe started from inside another Claude Code session inherits its `CLAUDE_*` variables and
+  `AI_AGENT`, and Claude Code then draws no colors at all in the pseudo-console. Claude Deck itself
+  removes only `CLAUDECODE` and `CLAUDE_CODE_CHILD_SESSION`; a Deck started from a Claude Code session
+  has the others. Not checked further.
 - ⚠️ Claude's pid: conhost starts the client itself, so Claude is conhost's child
   (`Win32_Process.ParentProcessId`), and that pid is the one in `sessions/<pid>.json` (claude.exe
   is a single native binary, no wrapper). Found by the host with CIM within about 3 s; the live

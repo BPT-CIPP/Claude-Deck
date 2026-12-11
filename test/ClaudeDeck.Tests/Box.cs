@@ -17,6 +17,7 @@ public static class Box
 
     /// <summary>The stand-in for claude.exe (a Node script that makes no network calls).</summary>
     public static readonly string FakeClaude = Path.Combine(RepoRoot(), "test", "fixtures", "fake-claude.js");
+    public static readonly string RedrawClaude = Path.Combine(RepoRoot(), "test", "fixtures", "redraw-claude.js");
 
     static Box()
     {

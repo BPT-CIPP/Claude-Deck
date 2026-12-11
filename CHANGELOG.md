@@ -6,6 +6,22 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.3.1] - 2026-12-11
+
+### Fixed
+- **The session header fits the window.** A long title trims with an ellipsis, the buttons move
+  into More one at a time, and More stays visible at every width (as an icon when space is
+  tight). Short status text such as "Idle · 1h" stays visible, and the rename box fits a narrow
+  header.
+- **The window has a minimum size** that follows the display scale, and the session list narrows
+  before the session pane gets too small to show its header.
+- **Preferences and Claude Code settings use the window's full width** in place of a fixed
+  column on the left.
+- **A session shown again after heavy output is drawn whole.** Claude Deck keeps the last part of
+  a session's output; when the part that drew the prompt box's lines and the footer has been
+  dropped, the screen is redrawn and the terminal's modes (alternate screen, paste, focus and
+  mouse reports, cursor) are restored. Each redraw is written to the log file.
+
 ## [2.3.0] - 2026-12-10
 
 ### Added
@@ -896,6 +912,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.1.0...v2.2.0

@@ -149,14 +149,17 @@
 
             <Grid x:Name="Header" Height="44" Padding="12,0,0,0" ColumnSpacing="10"
                   BorderBrush="{ThemeResource DeckBorderSubtleBrush}" BorderThickness="0,0,0,1">
-                <!-- The command bar takes the space that is left. When its buttons no longer fit, the code
-                     hides them and the "More" menu offers them (UpdateHeaderFit); the bar has no overflow of its own. -->
+                <!-- An Auto column measures its content without a limit, so a long title would run past the
+                     window. UpdateHeaderFit sets the widths of the name and info columns from the room
+                     there is (the title and the status trim with an ellipsis), and the command bar takes
+                     what is left. When its buttons no longer fit, the code hides them and the "More" menu
+                     offers them; the bar has no overflow of its own. -->
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" MinWidth="80" MaxWidth="360" />
-                    <ColumnDefinition Width="Auto" MaxWidth="320" />
+                    <ColumnDefinition x:Name="NameColumn" Width="Auto" />
+                    <ColumnDefinition x:Name="InfoColumn" Width="Auto" />
                     <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" MinWidth="96" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <c:StatusLamp x:Name="HeaderLamp" VerticalAlignment="Center" />
                 <TextBlock x:Name="NameText" Grid.Column="1" Style="{StaticResource DeckSectionTitleStyle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
