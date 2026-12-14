@@ -6,6 +6,14 @@ What changed in each version of Claude Deck. The format follows
 PATCH for fixes. Each version's section becomes the notes of its GitHub release (see
 [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md#versioning-and-releases)).
 
+## [2.5.1] - 2026-12-11
+
+### Fixed
+- **The trash can on an idle session row** ends the session and moves it to *Ended*, where its
+  trash can removes it from the list. Closing a session takes two steps, by design (before, one
+  click ended and removed an idle session). **Delete** on the selected row follows the same two
+  steps. Conversations stay in History.
+
 ## [2.5.0] - 2026-12-11
 
 ### Added
@@ -986,6 +994,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   plan usage, a Claude Code settings editor, themes, keyboard shortcuts, and the team workflow
   (verify gate, Stop hook, GitHub Actions checks, sandbox).
 
+[2.5.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.1...v2.4.0
 [2.3.1]: https://github.com/BPT-CIPP/Claude-Deck/compare/v2.3.0...v2.3.1
