@@ -41,6 +41,7 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   still on the browser version keeps working data (the app reads the same data folder), but the
   browser version's "Start Claude Deck" shortcuts and its "Claude Deck" sign-in task ran that
   script and stop working: run the install command once, and the installer removes them.
+
 ## [2.5.1] - 2026-12-11
 
 ### Fixed
