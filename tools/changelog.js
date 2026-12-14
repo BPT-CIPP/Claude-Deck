@@ -3,8 +3,9 @@
 //
 //   node tools/changelog.js check              fail unless the package.json version is valid semver
 //                                              and CHANGELOG.md has a dated section for it
-//   node tools/changelog.js notes [version]    print that version's section (default: package.json's),
-//                                              used as the GitHub release notes
+//   node tools/changelog.js notes [version]    print that version's section (default: package.json's)
+//                                              followed by an "Install or update" section, used as
+//                                              the GitHub release notes
 
 const fs = require('fs');
 const path = require('path');
@@ -22,14 +23,41 @@ function section(text, version) {
   return { heading: lines[start], body: lines.slice(start + 1, end).join('\n').trim() };
 }
 
+// The one-line install command: downloads the script to a temp file, then runs it. The script
+// downloads Claude Deck itself when no source sits beside it.
+const INSTALL_ONE_LINER = "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; $s = Join-Path $env:TEMP 'Start-ClaudeDeckApp.ps1'; Invoke-WebRequest -UseBasicParsing 'https://raw.githubusercontent.com/BPT-CIPP/Claude-Deck/main/Start-ClaudeDeckApp.ps1' -OutFile $s; powershell -NoProfile -ExecutionPolicy Bypass -File $s";
+
+// Ends every GitHub release's notes; CHANGELOG.md itself carries no copy.
+const INSTALL_NOTES = [
+  '## Install or update',
+  '',
+  '**New PC.** In Windows PowerShell. It asks which folder to put Claude Deck in (a `Claude-Deck` folder in your user profile unless you choose another) and offers to install Git, the .NET 8 SDK, the WebView2 Runtime and Claude Code if they are missing:',
+  '',
+  '```powershell',
+  INSTALL_ONE_LINER,
+  '```',
+  '',
+  '**A PC that has Claude Deck.** Choose **Update and restart** in Claude Deck when it offers this version, or from your Claude-Deck folder run `git pull`, then `.\\Start-ClaudeDeckApp.ps1`.',
+  '',
+  'Keep the Claude-Deck folder under a location your organization\'s Defender policy excludes from the rule that blocks programs Windows has not seen before. See the [README](https://github.com/BPT-CIPP/Claude-Deck#install).',
+].join('\n');
+
+// The release notes for a version: its CHANGELOG.md section, then the install instructions.
+// Returns null when CHANGELOG.md has no section for it.
+function notes(text, version) {
+  const s = section(text, version);
+  if (!s) return null;
+  return `${s.body}\n\n${INSTALL_NOTES}\n`;
+}
+
 function main() {
   const [cmd, arg] = process.argv.slice(2);
   const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
   const text = fs.readFileSync(path.join(root, 'CHANGELOG.md'), 'utf8');
   if (cmd === 'notes') {
-    const s = section(text, arg || version);
-    if (!s) { console.error(`CHANGELOG.md has no section for ${arg || version}.`); process.exit(1); }
-    process.stdout.write(`${s.body}\n`);
+    const out = notes(text, arg || version);
+    if (!out) { console.error(`CHANGELOG.md has no section for ${arg || version}.`); process.exit(1); }
+    process.stdout.write(out);
     return;
   }
   if (cmd !== 'check') { console.error('Usage: node tools/changelog.js check | notes [version]'); process.exit(2); }
@@ -47,4 +75,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { section };
+module.exports = { section, notes, INSTALL_ONE_LINER };

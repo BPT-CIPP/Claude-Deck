@@ -31,9 +31,8 @@ for (const f of files) {
   if (r.status !== 0) failures.push(`${path.relative(root, f)}\n${r.stderr.trim()}`);
 }
 
-// The launchers, both run by Windows PowerShell 5.1: the app's, and the one that moves a PC from
-// the retired browser version to the app.
-const scripts = ['Start-ClaudeDeck.ps1', 'Start-ClaudeDeckApp.ps1'];
+// The launcher script, run by Windows PowerShell 5.1.
+const scripts = ['Start-ClaudeDeckApp.ps1'];
 for (const rel of scripts) {
   const ps1 = path.join(root, rel);
   // Plain ASCII only: Windows PowerShell 5.1 reads a file without a byte-order mark as the system
@@ -53,7 +52,7 @@ for (const rel of scripts) {
   else if (r.status !== 0 || r.stderr.trim()) failures.push(`${rel}: Windows PowerShell couldn't run its parser, so the script wasn't checked (exit code ${r.status}).\n${r.stderr.trim()}`);
   else if (r.stdout.trim()) failures.push(`${rel} (Windows PowerShell 5.1)\n${r.stdout.trim()}`);
 }
-const psNote = process.platform === 'win32' ? `${scripts.length} PowerShell scripts parsed with Windows PowerShell` : 'PowerShell scripts skipped (Windows PowerShell is only on Windows)';
+const psNote = process.platform === 'win32' ? `${scripts.length} PowerShell script parsed with Windows PowerShell` : 'PowerShell scripts skipped (Windows PowerShell is only on Windows)';
 
 if (failures.length) {
   console.error(`Syntax errors:\n\n${failures.join('\n\n')}`);

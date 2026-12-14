@@ -129,8 +129,8 @@ src/ClaudeDeck.App/         the window
   Themes/DesignTokens.xaml  every colour, size and text style
   Web/                      the terminal pane's page
 test/ClaudeDeck.Tests/      xunit; Box.cs sandboxes CLAUDE_CONFIG_DIR and CLAUDE_DECK_DATA
-Start-ClaudeDeckApp.ps1     builds into app\, starts, installs and removes
-Start-ClaudeDeck.ps1        moves a PC from the retired browser version to the app
+Start-ClaudeDeckApp.ps1     the one launcher: first-time setup (prerequisites, download when run alone),
+                            builds into app\, starts, updates, installs and removes
 tools/smoke-app.ps1         runs the window unattended and saves pictures of it
 ```
 
@@ -164,10 +164,31 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   `history-colors.json` (each conversation's tag, by tag id, noted from its session as
   `history-titles.json` notes its name), `tags.json` (the tags to choose from: id, name and color;
   without it the seven built-in tags) and `window.json` (the window's layout).
-- **A PC moving from the browser version** runs `Start-ClaudeDeck.ps1` (its old shortcuts and
-  sign-in task do so on their own): it stops a browser-version server that is still running,
-  removes that version's shortcuts and sign-in task, and opens a window running
-  `Start-ClaudeDeckApp.ps1 -Install`.
+- **A PC moving from the browser version** runs `Start-ClaudeDeckApp.ps1 -Install`. Its
+  `Remove-DeckBrowserVersion` (also run by `-Uninstall`, and silent when there is nothing to clear)
+  stops a browser-version server that is still running (`runtime.json` and `secret.json` in the data
+  folder), removes that version's "Start Claude Deck" shortcuts and Startup-folder shortcut, and
+  removes its "Claude Deck" sign-in task. The retired `Start-ClaudeDeck.ps1`, which those shortcuts
+  and that task ran, was removed in 2.6.0.
+- **One launcher script, `Start-ClaudeDeckApp.ps1`.** Every installed copy's "Update and restart"
+  runs `Start-ClaudeDeckApp.ps1 -Update -WaitFor <pid>` from the repo root with the old program, so
+  the script keeps its name, place and switches. `-Update` never asks a question: a missing .NET SDK
+  stops it with a message. Everything else that installs or downloads asks a yes/no question first
+  (default No; `-Yes` answers Yes), through `Confirm-DeckPrerequisites`: Git (`Git.Git`), the .NET 8
+  SDK (`Microsoft.DotNet.SDK.8`), the WebView2 Runtime (`Microsoft.EdgeWebView2Runtime`; detected by the
+  `pv` value under the EdgeUpdate Clients key `{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}`, per Microsoft's
+  WebView2 distribution page) and Claude Code (its official installer, then its sign-in). With no
+  switches, a copy whose program was never built gets the full setup, unless a "Claude Deck"
+  shortcut already starts another copy (`Get-DeckForeignShortcut`): then it only builds and starts,
+  and says to run `-Install` to repoint the shortcuts. A built copy only checks whether the source
+  changed, with no winget calls, before starting. `-Update` shows a failure in its window (held
+  open until Enter when someone can press it) and in `update-error.log` in the data folder, and
+  runs the browser-version clean-up after the restart. Native commands go through
+  `Invoke-DeckNative`: under `$ErrorActionPreference = 'Stop'`, Windows PowerShell 5.1 throws when a
+  native command writes to a redirected stderr (`2>&1`, `2>$null`, `*> $null`). A script with no source beside
+  it (downloaded alone) asks for a folder (`-InstallTo` skips the question), clones the repo with
+  Git, and runs that copy's `-Install` in the same window. The repository address is `$repoUrl` at
+  the top of the script.
 
 ## Design
 
