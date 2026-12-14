@@ -24,8 +24,9 @@ PATCH for fixes. Each version's section becomes the notes of its GitHub release 
   `...-unsigned.msi` for testing. It signs and uploads nothing.
 - **Installed copies check GitHub's latest release.** A copy installed from the MSI (it has
   `installed-from-msi.txt` beside the program) compares its version with the newest published
-  release, as the window opens and on *Check for updates*. When one is newer the bar says *Claude
-  Deck X is available* with an **Open release page** button that opens the release in the browser.
+  release, as the window opens and on *Check for updates*. When one is newer and has its
+  `ClaudeDeck-X.Y.Z-x64.msi` attached, the bar says *Claude Deck X is available* with an **Open
+  release page** button that opens the release in the browser.
   Nothing is downloaded or installed by the program. One public request, no token.
 - `tools/smoke-app.ps1 -Program <ClaudeDeck.exe>` runs any built copy (the installer's program
   folder, for one) against the throwaway data folder.

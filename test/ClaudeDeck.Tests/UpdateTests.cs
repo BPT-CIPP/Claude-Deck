@@ -209,8 +209,14 @@ public class UpdateTests
         Assert.Equal(InstallKind.Installed, Update.KindOf(folder, root: @"C:\Users\someone"));
     }
 
-    private static JsonNode? Release(string tag, string? page = null) =>
-        new JsonObject { ["tag_name"] = tag, ["html_url"] = page ?? $"https://github.com/BPT-CIPP/Claude-Deck/releases/tag/{tag}", ["draft"] = false };
+    // A release as GitHub's API answers: the tag, its page and the files attached (the MSI unless told otherwise).
+    private static JsonNode? Release(string tag, string? page = null, string[]? assets = null)
+    {
+        var files = assets ?? [$"ClaudeDeck-{tag.TrimStart('v')}-x64.msi", $"claude-deck-{tag}-manifest.json"];
+        var list = new JsonArray();
+        foreach (var file in files) list.Add(new JsonObject { ["name"] = file });
+        return new JsonObject { ["tag_name"] = tag, ["html_url"] = page ?? $"https://github.com/BPT-CIPP/Claude-Deck/releases/tag/{tag}", ["draft"] = false, ["assets"] = list };
+    }
 
     [Fact]
     public void An_installed_copy_offers_a_newer_release_with_its_page_and_nothing_to_install()
@@ -238,12 +244,84 @@ public class UpdateTests
     }
 
     [Fact]
-    public void A_release_page_that_is_not_on_Claude_Decks_repository_is_replaced_by_the_releases_page()
+    public void A_release_without_its_MSI_attached_is_not_offered()
     {
+        // The release exists as soon as the merge tags it; the installer is attached later, by hand.
+        Assert.False(Update.CheckRelease("2.5.0", () => Release("v2.7.0", assets: ["claude-deck-v2.7.0-manifest.json"])).Available);
+        Assert.False(Update.CheckRelease("2.5.0", () => Release("v2.7.0", assets: [])).Available);
+        Assert.False(Update.CheckRelease("2.5.0", () => new JsonObject { ["tag_name"] = "v2.7.0" }).Available); // no assets list at all
+        // Only the exact name counts: another version's MSI, the unsigned or untagged test builds, other cases.
+        Assert.False(Update.CheckRelease("2.5.0", () => Release("v2.7.0", assets: ["ClaudeDeck-2.6.0-x64.msi"])).Available);
+        Assert.False(Update.CheckRelease("2.5.0", () => Release("v2.7.0", assets: ["ClaudeDeck-2.7.0-x64-unsigned.msi", "ClaudeDeck-2.7.0-x64-untagged.msi", "claudedeck-2.7.0-x64.msi"])).Available);
+        var found = Update.CheckRelease("2.5.0", () => Release("v2.7.0", assets: ["other.txt", "ClaudeDeck-2.7.0-x64.msi"]));
+        Assert.True(found.Available);
+        Assert.Equal("ClaudeDeck-2.7.0-x64.msi", Update.MsiName(found.To!));
+    }
+
+    [Fact]
+    public void Only_a_plain_version_tag_counts_as_a_release()
+    {
+        foreach (var tag in new[] { "2.7.0", "v2.7.0" })
+            Assert.True(Update.CheckRelease("2.5.0", () => Release(tag, assets: ["ClaudeDeck-2.7.0-x64.msi"])).Available, tag);
+        foreach (var tag in new[] { "v2.7", "v2.7.0-rc1", "v2.7.0.1", "release-2.7.0", "vv2.7.0", "V2.7.0", "v2.7.0\n", " v2.7.0", "v2.7.x", "" })
+            Assert.False(Update.CheckRelease("2.5.0", () => Release(tag, assets: ["ClaudeDeck-2.7.0-x64.msi"])).Available, tag);
+    }
+
+    [Fact]
+    public void A_release_answer_that_is_not_an_object_gives_the_unexpected_answer_message()
+    {
+        foreach (var answer in new JsonNode?[] { new JsonArray(), JsonValue.Create("nope"), JsonValue.Create(7) })
+        {
+            var error = Assert.Throws<UserError>(() => Update.CheckRelease("2.5.0", () => answer));
+            Assert.Contains("GitHub sent something unexpected", error.Message);
+        }
+    }
+
+    [Fact]
+    public void A_release_page_is_passed_on_only_when_it_is_a_Claude_Deck_release_page_on_github_com()
+    {
+        const string good = "https://github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0";
+        Assert.Equal(good, Update.ReleasePage(good));
+        foreach (var bad in new[]
+        {
+            "https://example.com/phish",
+            "http://github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0",              // not https
+            "https://github.com.evil.example/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0", // another host
+            "https://evil.example/github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0",
+            "https://github.com@evil.example/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0", // github.com is a user name here
+            "https://user:pw@github.com/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0",
+            "https://github.com:8443/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0",
+            "https://github.com/BPT-CIPP/Claude-Deck-evil/releases/tag/v2.7.0",           // another repository
+            "https://github.com/BPT-CIPP/Claude-Deck/issues/1",
+            "https://github.com/BPT-CIPP/Claude-Deck/releases/../../../evil/x/releases/tag/v1", // dot segments
+            "https://github.com/BPT-CIPP/Claude-Deck",
+            "javascript:alert(1)",
+            "file:///C:/Windows/System32/calc.exe",
+            "/BPT-CIPP/Claude-Deck/releases/tag/v2.7.0",
+            "",
+        })
+            Assert.Equal(Update.ReleasesPage, Update.ReleasePage(bad));
+        Assert.Equal(Update.ReleasesPage, Update.ReleasePage(null));
         var found = Update.CheckRelease("2.5.0", () => Release("v2.7.0", "https://example.com/phish"));
         Assert.True(found.Available);
         Assert.Equal(Update.ReleasesPage, found.Url);
         Assert.Equal(Update.ReleasesPage, Update.CheckRelease("2.5.0", () => new JsonObject { ["tag_name"] = "v2.7.0" }).Url);
+    }
+
+    [Fact]
+    public void GitHub_limiting_requests_has_its_own_message_and_other_statuses_are_named()
+    {
+        foreach (var status in new[] { 403, 429 })
+        {
+            var error = Assert.IsType<UserError>(Update.ReleaseStatusFailure(status));
+            Assert.Equal("GitHub is limiting update checks from this network. Try again later.", error.Message);
+            // The window shows it as it is: the fetcher's UserError passes through the check unchanged.
+            Assert.Same(error, Assert.Throws<UserError>(() => Update.CheckRelease("2.5.0", () => throw error)));
+        }
+        var other = Update.ReleaseStatusFailure(500);
+        Assert.IsType<InvalidOperationException>(other);
+        Assert.Equal("GitHub answered 500", other.Message);
+        Assert.Contains("GitHub answered 500", Assert.Throws<UserError>(() => Update.CheckRelease("2.5.0", () => throw other)).Message);
     }
 
     [Fact]

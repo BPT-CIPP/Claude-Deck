@@ -45,7 +45,9 @@ public sealed partial class MainWindow
             claudeBar.IsOpen = true;
         };
         preferences.ClaudeRows = claude.PreferenceRows;
-        preferences.AboutRows = () => [Ui.Row("Updates", "Looks on GitHub for a newer Claude Deck. Nothing is installed until you say so.", Ui.Button("Check for updates", () => _ = CheckForUpdates(asked: true)))];
+        preferences.AboutRows = () => [Ui.Row("Updates", Update.Kind() == InstallKind.Installed
+                ? "Checks GitHub for a newer release and links to its page, where you download the new installer."
+                : "Looks on GitHub for a newer Claude Deck. Nothing is installed until you say so.", Ui.Button("Check for updates", () => _ = CheckForUpdates(asked: true)))];
         claude.Start(probe: !unattended);
 
         // Tidying: deleted conversations leave the trash after 30 days, notes about conversations

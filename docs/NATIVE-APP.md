@@ -144,7 +144,15 @@ installer/                  the WiX project (ClaudeDeck.Installer.wixproj, Packa
   `ALLUSERS=1`), with a Start menu shortcut and an entry in Settings > Apps. It also installs
   `installed-from-msi.txt` beside the program: `Update.Kind` reads it to tell an installed copy
   from a clone. The owner signs the binaries and the MSI by hand outside the repo; nothing here
-  holds or calls a signing credential.
+  holds or calls a signing credential. How it behaves: a per-user and a per-machine install do not
+  see each other (one per PC); Settings > Apps lists a per-user install, an entry Windows Installer
+  writes itself; `DESKTOPSHORTCUT=1` is remembered across upgrades (a registry value under
+  `HKCU\Software\Bastionpoint Technology\Claude Deck`); the same version replaces an installed
+  one; uninstall removes the program, the Start menu shortcut and the Start with Windows Run value
+  (a custom action, since WiX 5 has no uninstall-only removal of a single value), and leaves the
+  data folder and a desktop shortcut made in Preferences > Shortcuts. Known limit: the shortcut
+  components' and Run value's HKCU keys belong to the user running the install, so under
+  `ALLUSERS=1` another user's copy is not covered.
 - **Built where Defender allows it (a source build).** Managed PCs commonly run Defender's attack
   surface reduction rule that blocks programs Windows has not seen before (event 1121, rule
   `01443614-cd74-433a-b99e-2ecdc07bfc25`). A program built on the PC is always one of those. So
@@ -167,7 +175,7 @@ installer/                  the WiX project (ClaudeDeck.Installer.wixproj, Packa
   traffic are off), and the update check as the window opens (`Update`). A source copy fetches its
   clone (a clean copy on `main` only). An installed copy asks GitHub for the latest release
   (`Update.CheckRelease`: `GET https://api.github.com/repos/BPT-CIPP/Claude-Deck/releases/latest`,
-  no token), and when it is newer the bar offers **Open release page**, which opens the release in
+  no token), and when it is newer and carries its `ClaudeDeck-X.Y.Z-x64.msi` the bar offers **Open release page**, which opens the release in
   the browser through `explorer.exe`; nothing is downloaded or installed by the program.
   `tools/smoke-app.ps1` makes none of them.
 - **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,

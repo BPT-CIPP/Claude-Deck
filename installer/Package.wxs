@@ -28,8 +28,13 @@
     Scope="perUserOrMachine"
     Language="1033">
 
-    <!-- A newer installer replaces an older one; installing an older one over a newer one is refused. -->
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Claude Deck is already installed. Remove it in Settings > Apps first if you want to go back to this older version." />
+    <!--
+      A newer installer replaces an older one; installing an older one over a newer one is refused.
+      AllowSameVersionUpgrades lets an MSI of the same version (a rebuilt or re-signed one) replace
+      the installed copy; without it Windows Installer would see two products. That makes the
+      upgrade rule cover its own version, which ICE61 flags, so ICE61 is suppressed in the .wixproj.
+    -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Claude Deck is already installed. Remove it in Settings > Apps first if you want to go back to this older version." />
 
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
@@ -78,12 +83,47 @@
       Condition="Installed OR (WEBVIEW2_MACHINE AND WEBVIEW2_MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2_USER AND WEBVIEW2_USER &lt;&gt; &quot;0.0.0.0&quot;)"
       Message="Claude Deck needs the Microsoft Edge WebView2 Runtime, which is part of Windows 11 and of Microsoft Edge. Install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/ and then run this installer again." />
 
+    <!--
+      DESKTOPSHORTCUT is remembered across upgrades. The desktop shortcut's registry value (below)
+      is read into a separate property before anything is removed; when DESKTOPSHORTCUT is not given
+      on the command line and the value is there, DESKTOPSHORTCUT becomes 1. A value given on the
+      command line wins, including DESKTOPSHORTCUT=0 (an empty test, not a truth test, because "0"
+      is a value). The search returns a DWORD as "#1", so any non-empty answer means it was set.
+    -->
+    <Property Id="DESKTOPSHORTCUT_REMEMBERED">
+      <RegistrySearch Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="DesktopShortcut" Type="raw" />
+    </Property>
+    <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="both" Condition="DESKTOPSHORTCUT = &quot;&quot; AND DESKTOPSHORTCUT_REMEMBERED &lt;&gt; &quot;&quot;" />
+
+    <!--
+      Uninstalling removes the "Start with Windows" entry the program writes (Preferences > Start
+      with Windows: HKCU Run value "Claude Deck"), and an upgrade leaves it. WiX 5's
+      RemoveRegistryValue acts when its component is installed, not when it is removed
+      (docs.firegiant.com/wix/schema/wxs/removeregistryvalue/; the RemoveRegistry table acts "when
+      the corresponding component has been selected to be installed locally",
+      learn.microsoft.com/windows/win32/msi/removeregistry-table), and RemoveRegistryKey's
+      removeOnUninstall removes whole keys, which would take the other programs' Run values too. So
+      this is a run-once action on a real uninstall only: REMOVE="ALL" and not the removal of the old
+      product during an upgrade (UPGRADINGPRODUCTCODE). It runs as the user doing the uninstall; a
+      failure is ignored and never blocks the uninstall.
+    -->
+    <!-- The program is a property (not a working directory): ICE105 rejects SystemFolder in a per-user package. -->
+    <SetProperty Id="REGEXE" Value="[System64Folder]reg.exe" Before="RemoveStartWithWindowsEntry" Sequence="execute" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <CustomAction
+      Id="RemoveStartWithWindowsEntry"
+      Property="REGEXE"
+      ExeCommand="delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;Claude Deck&quot; /f"
+      Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveStartWithWindowsEntry" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Claude Deck" />
     </StandardDirectory>
 
     <Feature Id="Main" Title="Claude Deck" Level="1" AllowAbsent="no">
-      <!-- Everything a self-contained win-x64 publish of src\ClaudeDeck.App produced, without symbols. -->
+      <!-- Everything a self-contained win-x64 build of src\ClaudeDeck.App produced (the program folder), without symbols. -->
       <Files Include="$(DeckPublishDir)\**" Directory="INSTALLFOLDER">
         <Exclude Files="$(DeckPublishDir)\**\*.pdb" />
       </Files>

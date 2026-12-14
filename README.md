@@ -53,10 +53,19 @@ for your Windows user under `%LOCALAPPDATA%\Programs\Claude Deck` (no administra
 **Claude Deck** Start menu shortcut, and lists Claude Deck in Settings > Apps. It carries its own
 .NET runtime; the Microsoft Edge WebView2 Runtime (part of Windows 11) and Claude Code are the two
 things to have on the PC.
-A newer version installs over an older one, and uninstalling leaves your data folder alone. An
-installed copy checks GitHub's latest release when its window opens and offers **Open release
-page** when one is newer. Per-machine install and the optional desktop shortcut:
+A newer version installs over an older one (and so does the same version), and uninstalling leaves
+your data folder alone. An installed copy checks GitHub's latest release when its window opens and
+offers **Open release page** when one is newer, once that release's installer is attached.
+Per-machine install and the optional desktop shortcut:
 `msiexec /i ClaudeDeck-<version>-x64.msi ALLUSERS=1 DESKTOPSHORTCUT=1` from an elevated prompt.
+
+Good to know:
+- A per-user and a per-machine install do not see each other. Pick one per PC; to switch, uninstall
+  the first.
+- Settings > Apps lists a per-user install too. Windows Installer writes that entry itself.
+- `DESKTOPSHORTCUT=1` is remembered: later upgrades keep the desktop shortcut without it. A
+  desktop shortcut made in Preferences > Shortcuts is the program's own and stays after uninstall.
+- Uninstalling removes the program, its Start menu shortcut and the **Start with Windows** entry.
 
 ### Build from source
 

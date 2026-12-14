@@ -57,7 +57,6 @@ public static partial class Update
     /// <summary>The releases page, for when GitHub's answer names no usable page of its own.</summary>
     public const string ReleasesPage = "https://github.com/BPT-CIPP/Claude-Deck/releases/latest";
 
-    private const string RepoPages = "https://github.com/BPT-CIPP/Claude-Deck/";
 
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private const string NoGit = "Git isn't installed, and Claude Deck needs it to update itself. Install it, then check again.";
@@ -243,7 +242,7 @@ public static partial class Update
         {
             using var response = Http.Send(request);
             if ((int)response.StatusCode == 404) return null;
-            if ((int)response.StatusCode != 200) throw new InvalidOperationException($"GitHub answered {(int)response.StatusCode}");
+            if ((int)response.StatusCode != 200) throw ReleaseStatusFailure((int)response.StatusCode);
             using var reader = new StreamReader(response.Content.ReadAsStream());
             body = reader.ReadToEnd();
         }
@@ -256,26 +255,59 @@ public static partial class Update
     }
 
     /// <summary>
+    /// What a non-200 answer from GitHub's release endpoint means. 403 and 429 are GitHub limiting
+    /// requests from this network (the unauthenticated API allows few per hour); the rest is
+    /// reported by status.
+    /// </summary>
+    public static Exception ReleaseStatusFailure(int status) =>
+        status is 403 or 429
+            ? new UserError("GitHub is limiting update checks from this network. Try again later.")
+            : new InvalidOperationException($"GitHub answered {status}");
+
+    private static readonly Regex ReleaseTag = new(@"^v?([0-9]+\.[0-9]+\.[0-9]+)\z", RegexOptions.CultureInvariant);
+
+    /// <summary>The installer a release has to carry for an installed copy to be offered it.</summary>
+    public static string MsiName(string version) => $"ClaudeDeck-{version}-x64.msi";
+
+    /// <summary>The release's own page when it is a Claude Deck release page on GitHub, otherwise the releases page.</summary>
+    public static string ReleasePage(string? page) =>
+        Uri.TryCreate(page, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && uri.Host == "github.com"
+        && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0
+        && uri.AbsolutePath.StartsWith("/BPT-CIPP/Claude-Deck/releases/", StringComparison.Ordinal)
+            ? uri.AbsoluteUri
+            : ReleasesPage;
+
+    /// <summary>
     /// For an installed copy: whether GitHub's latest release is newer than current (this copy's
-    /// version). fetcher: FetchLatestRelease's stand-in, for tests. The release's own page is only
-    /// passed on when it is on Claude Deck's repository.
+    /// version) and carries its installer, a file named exactly ClaudeDeck-{version}-x64.msi.
+    /// fetcher: FetchLatestRelease's stand-in, for tests. Only a tag like v2.7.0 counts, and the
+    /// release's own page is passed on only when it is a Claude Deck release page on github.com.
     /// </summary>
     public static ReleaseCheck CheckRelease(string? current, Func<JsonNode?>? fetcher = null)
     {
-        JsonNode? latest;
+        JsonObject? latest;
         try
         {
-            latest = (fetcher ?? FetchLatestRelease)();
+            var answer = (fetcher ?? FetchLatestRelease)();
+            if (answer is not null && answer is not JsonObject) throw new InvalidOperationException("GitHub sent something unexpected");
+            latest = answer as JsonObject;
         }
         catch (Exception ex) when (ex is not UserError)
         {
             throw new UserError($"Couldn't ask GitHub for the latest release ({History.Clip(ex.Message, 300)}). Check the internet connection, then try again.");
         }
         var tag = latest?["tag_name"] is JsonValue t && t.TryGetValue<string>(out var text) ? text : null;
-        if (ClaudeCode.VersionParts(tag) is not { } parts) return new ReleaseCheck(false, current, null, null);
-        var version = string.Join('.', parts);
-        var url = latest?["html_url"] is JsonValue u && u.TryGetValue<string>(out var page) && page.StartsWith(RepoPages, StringComparison.Ordinal) ? page : ReleasesPage;
-        return new ReleaseCheck(ClaudeCode.CompareVersions(version, current) > 0, current, version, url);
+        var match = ReleaseTag.Match(tag ?? "");
+        if (!match.Success) return new ReleaseCheck(false, current, null, null);
+        var version = match.Groups[1].Value;
+        var url = ReleasePage(latest?["html_url"] is JsonValue u && u.TryGetValue<string>(out var page) ? page : null);
+        var wanted = MsiName(version);
+        var hasMsi = latest?["assets"] is JsonArray assets
+            && assets.Any(a => a is JsonObject o && o["name"] is JsonValue n && n.TryGetValue<string>(out var name) && name == wanted);
+        return new ReleaseCheck(hasMsi && ClaudeCode.CompareVersions(version, current) > 0, current, version, url);
     }
 
     private static int checking;
