@@ -4,9 +4,9 @@ namespace ClaudeDeck.Tests;
 
 public class RowTrashTests
 {
-    private static SessionView Own(string state, string? status = null, string? sessionId = null, int userTurns = 0) => new()
+    private static SessionView Own(string state, string? status = null) => new()
     {
-        Id = "t1", Kind = "embedded", State = state, Status = status, SessionId = sessionId, UserTurns = userTurns,
+        Id = "t1", Kind = "embedded", State = state, Status = status,
     };
 
     [Fact]
@@ -23,10 +23,18 @@ public class RowTrashTests
     }
 
     [Fact]
-    public void An_idle_session_is_ended_and_removed()
+    public void An_idle_session_is_ended_and_stays_listed()
     {
-        Assert.Equal(TrashKind.EndAndRemove, RowTrash.For(Own("running", "idle")));
-        Assert.Equal("End and remove", RowTrash.Label(TrashKind.EndAndRemove));
+        Assert.Equal(TrashKind.End, RowTrash.For(Own("running", "idle")));
+        Assert.Equal("End session", RowTrash.Label(TrashKind.End));
+    }
+
+    [Fact]
+    public void Closing_a_session_takes_two_steps()
+    {
+        // Ending it moves the session to the Ended lane, where the trash can removes it.
+        Assert.Equal(TrashKind.End, RowTrash.For(Own("running", "idle")));
+        Assert.Equal(TrashKind.Remove, RowTrash.For(Own("exited")));
     }
 
     [Theory]
@@ -47,13 +55,5 @@ public class RowTrashTests
     {
         var outside = Own(state, status) with { Kind = "external" };
         Assert.Equal(TrashKind.None, RowTrash.For(outside));
-    }
-
-    [Fact]
-    public void The_conversation_is_in_History_once_it_had_a_prompt()
-    {
-        Assert.True(RowTrash.HasConversation(Own("running", "idle", sessionId: "abc", userTurns: 2)));
-        Assert.False(RowTrash.HasConversation(Own("running", "idle", sessionId: "abc", userTurns: 0)));
-        Assert.False(RowTrash.HasConversation(Own("running", "idle", sessionId: null, userTurns: 3)));
     }
 }

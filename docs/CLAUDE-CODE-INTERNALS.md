@@ -48,7 +48,7 @@ install. An npm global install puts a
 `"loggedIn": true, "authMethod": "claude.ai"`) and **exits 0 when signed in, 1 when not**. `--text`
 prints `Not logged in. Run claude auth login to authenticate.` instead. `claude auth login`
 (`--claudeai`, the default: the Claude plan; `--console` would be API billing) signs in through the
-browser. `Start-ClaudeDeck.ps1 -Install` uses both, and checks `claude --help` lists `auth` first:
+browser. `Start-ClaudeDeckApp.ps1 -Install` uses both, and checks `claude --help` lists `auth` first:
 a version without it would take `auth status` as a prompt.
 
 ✅ A chat on a signed-out Claude Code: after `system/init` (`apiKeySource: "none"`) comes a synthetic
