@@ -45,7 +45,9 @@ public sealed partial class MainWindow
             claudeBar.IsOpen = true;
         };
         preferences.ClaudeRows = claude.PreferenceRows;
-        preferences.AboutRows = () => [Ui.Row("Updates", "Looks on GitHub for a newer Claude Deck. Nothing is installed until you say so.", Ui.Button("Check for updates", () => _ = CheckForUpdates(asked: true)))];
+        preferences.AboutRows = () => [Ui.Row("Updates", Update.Kind() == InstallKind.Installed
+                ? "Checks GitHub for a newer release and links to its page, where you download the new installer."
+                : "Looks on GitHub for a newer Claude Deck. Nothing is installed until you say so.", Ui.Button("Check for updates", () => _ = CheckForUpdates(asked: true)))];
         claude.Start(probe: !unattended);
 
         // Tidying: deleted conversations leave the trash after 30 days, notes about conversations
@@ -104,9 +106,10 @@ public sealed partial class MainWindow
     public event Action<string>? ConversationWanted;
 
     /// <summary>
-    /// Looks on GitHub for a newer Claude Deck. Only a clean copy on main is ever fetched, and
-    /// nothing changes until the person says so. Asked for by hand, it says what it found; at
-    /// launch it stays quiet unless there is an update.
+    /// Looks on GitHub for a newer Claude Deck. A copy built from source fetches its clone (only a
+    /// clean copy on main); a copy installed from the MSI asks for GitHub's latest release and offers
+    /// its page. Nothing changes until the person says so. Asked for by hand, it says what it
+    /// found; at launch it stays quiet unless there is an update.
     /// </summary>
     private async Task CheckForUpdates(bool asked)
     {
@@ -114,6 +117,20 @@ public sealed partial class MainWindow
         checkingForUpdates = true;
         try
         {
+            if (Update.Kind() == InstallKind.Installed)
+            {
+                var release = await Task.Run(() => Update.CheckRelease(Deck.Version));
+                if (!release.Available)
+                {
+                    if (asked) Toast("Claude Deck is up to date.");
+                    return;
+                }
+                deckBar.Title = $"Claude Deck {release.To} is available";
+                deckBar.Message = $"You have {release.From}. Open the release page to download the new installer.";
+                deckBar.ActionButton = Ui.Button("Open release page", () => Deck.OpenLink(release.Url));
+                deckBar.IsOpen = true;
+                return;
+            }
             var found = await Task.Run(() => Update.Check(apply: false));
             if (!found.Available)
             {

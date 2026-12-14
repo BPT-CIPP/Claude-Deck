@@ -125,9 +125,64 @@ pull request, so those changes get a release of their own.
 Don't create tags or releases by hand. **Preferences → About → Version** shows the version a
 Claude Deck was built from.
 
+## Releasing the installer
+
+The MSI is built and signed by the owner on his own PC, after the release for that version exists
+on GitHub (the automatic release above). Nothing in the repo or in GitHub Actions signs a file or
+holds a signing credential, and `tools/Build-Installer.ps1` calls no signing tool.
+
+1. Check out the tag `vX.Y.Z` in a clean clone. A signed build refuses to run unless HEAD is exactly
+   that tag (`git describe --exact-match --tags HEAD`, with `X.Y.Z` from `package.json`) and
+   `git status --porcelain` is empty. The build writes to `installer\out\` only.
+2. Run `powershell -NoProfile -ExecutionPolicy Bypass -File .\tools\Build-Installer.ps1`, adding
+   `-Thumbprint <40 hex digits>` to require that Claude Deck's own files and the MSI are signed by
+   that certificate. It checks the .NET SDK (8 or later), restores the WiX package from NuGet, and
+   builds the self-contained program into `installer\out\program`.
+3. **Signing stop 1.** The script lists Claude Deck's own binaries (`ClaudeDeck.exe` and the
+   `ClaudeDeck*.dll` files). Sign them with your signing script, then press Enter. The script checks
+   every `.exe` and `.dll` in the folder with `Get-AuthenticodeSignature` (Microsoft's files arrive
+   signed) and continues only when each one is Valid and timestamped and, with `-Thumbprint`, Claude
+   Deck's own are signed by that certificate. It prints each signer.
+4. It snapshots the SHA-256 of every file in the program folder, builds the MSI from that folder
+   under the holding name `installer\out\msi\ClaudeDeck-X.Y.Z-x64-pending.msi`, and stops if any
+   file in the folder changed during the build.
+5. **Signing stop 2.** Sign the pending MSI and press Enter; the same check runs. Only then is it
+   renamed to `ClaudeDeck-X.Y.Z-x64.msi`. The holding file is removed at the end of every run.
+6. The script prints the MSI's path, its SHA-256 and the command to upload it:
+   `gh release upload vX.Y.Z <msi>`. Run it when the numbers look right.
+
+An installed copy is offered a release only once its MSI is attached to it: the update check wants
+an asset named exactly `ClaudeDeck-X.Y.Z-x64.msi`. The automatic release exists before the MSI
+does, so installed copies see nothing until the upload.
+
+`-SkipSigning` builds `ClaudeDeck-X.Y.Z-x64-unsigned.msi` for testing and skips both stops and the
+tag check. `-AllowUntagged` skips the tag check only (both stops still run) and names the result
+`ClaudeDeck-X.Y.Z-x64-untagged.msi`, which the update check never matches. Never upload either.
+Check an MSI without installing it by extracting it to a scratch folder
+(`msiexec /a <msi> /qn TARGETDIR=<folder>`, which copies files only) and running
+`tools\smoke-app.ps1 -Program <folder>\PFiles64\Claude Deck\ClaudeDeck.exe`.
+
+**WiX version and licence.** The installer uses WiX 5.0.2 (`installer\ClaudeDeck.Installer.wixproj`),
+the newest release under the MS-RL licence. WiX 6 and later fall under the Open Source Maintenance
+Fee, which the WiX docs say applies to organizations with more than $10,000 in annual revenue
+(sponsorship of the wixtoolset GitHub organization); WiX 7 also enforces an EULA acceptance.
+WiX 5 is out of community support, so raise the version only after the fee question is settled.
+
+Windows Installer reports Windows 10 and 11 as Windows 8.1 to a package that does not declare them (`VersionNT` 603, `WindowsBuild` 9600), so the installer's Windows check reads `CurrentBuildNumber` from the registry instead (comment in `installer\Package.wxs`).
+
+Uninstalling removes the program, its shortcuts and the "Start with Windows" entry; an MSI of the
+same version replaces an installed one, and `DESKTOPSHORTCUT=1` is remembered across upgrades. A
+single registry value can be removed on uninstall only by a custom action in WiX 5
+(`RemoveRegistryValue` acts on install), so `installer\Package.wxs` runs `reg.exe delete` for the Run
+value on a real uninstall (not on an upgrade).
+
+`UpgradeCode` in `installer\Package.wxs` identifies Claude Deck to Windows Installer; it never
+changes. The publisher name is the `Manufacturer` variable at the top of that file.
+
 ## Getting a change to everyone
 
-There's nothing to package: each PC builds Claude Deck from its own clone. After a pull request
+A PC built from a clone gets changes from its own clone; a PC installed from the MSI gets a new MSI
+from the release (above; its window offers **Open release page**). For a clone, after a pull request
 merges, teammates are offered the update the next time their Claude Deck window opens, or choose
 **Preferences → About → Check for updates**. **Update and restart** updates a clean copy on `main`,
 closes the window (ending its sessions, which can be resumed), rebuilds Claude Deck with

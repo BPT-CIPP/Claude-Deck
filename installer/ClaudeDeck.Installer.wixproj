@@ -1,0 +1,33 @@
+<Project Sdk="WixToolset.Sdk/5.0.2">
+
+  <!--
+    The MSI installer for Claude Deck (WiX Toolset 5.0.2, MS-RL, no Open Source Maintenance Fee; see
+    docs/CONTRIBUTING.md, "Releasing the installer"). It is built by tools\Build-Installer.ps1, which
+    builds the program into a folder first and passes that folder as DeckPublishDir. This project is
+    not in ClaudeDeck.sln, so `dotnet test ClaudeDeck.sln` and the checks need no WiX.
+  -->
+  <PropertyGroup>
+    <OutputType>Package</OutputType>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <!-- package.json's version is the one source of truth for Claude Deck's version. -->
+    <DeckVersion>$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\package.json')), '"version"\s*:\s*"([^"]+)"').Groups[1].Value)</DeckVersion>
+    <OutputName>ClaudeDeck-$(DeckVersion)-x64</OutputName>
+    <!-- The folder holding the built, self-contained program (tools\Build-Installer.ps1 fills installer\out\program). -->
+    <DeckPublishDir Condition="'$(DeckPublishDir)' == ''">$(MSBuildThisFileDirectory)out\program</DeckPublishDir>
+    <DefineConstants>$(DefineConstants);DeckVersion=$(DeckVersion);DeckPublishDir=$(DeckPublishDir);DeckRepoRoot=$(MSBuildThisFileDirectory)..</DefineConstants>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!--
+      Two checks are left out. ICE03: the Windows App SDK's Microsoft.ui.xaml.dll and
+      Microsoft.UI.Xaml.Phone.dll list ~80 languages, and some MUI files carry Serbian (Latin) ids, so
+      the File table's Language column is longer or outside ICE03's table. Windows Installer uses that
+      column only to decide whether to replace a file, and every other ICE still runs.
+    -->
+    <!--
+      ICE61: it warns when a package's upgrade rule covers its own version. That is
+      what MajorUpgrade AllowSameVersionUpgrades="yes" does on purpose (see Package.wxs), so that an
+      MSI of the same version, such as a rebuilt or re-signed one, replaces the installed copy.
+    -->
+    <SuppressIces>ICE03;ICE61</SuppressIces>
+  </PropertyGroup>
+
+</Project>

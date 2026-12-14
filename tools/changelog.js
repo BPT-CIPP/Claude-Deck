@@ -31,15 +31,17 @@ const INSTALL_ONE_LINER = "[Net.ServicePointManager]::SecurityProtocol = [Net.Se
 const INSTALL_NOTES = [
   '## Install or update',
   '',
-  '**New PC.** In Windows PowerShell. It asks which folder to put Claude Deck in (a `Claude-Deck` folder in your user profile unless you choose another) and offers to install Git, the .NET 8 SDK, the WebView2 Runtime and Claude Code if they are missing:',
+  '**With the installer.** Download the `.msi` file from this release\'s assets and open it. It is attached shortly after the release is published, and it installs over an older installed version.',
+  '',
+  '**From source, on a new PC.** In Windows PowerShell. It asks which folder to put Claude Deck in (a `Claude-Deck` folder in your user profile unless you choose another) and offers to install Git, the .NET 8 SDK, the WebView2 Runtime and Claude Code if they are missing:',
   '',
   '```powershell',
   INSTALL_ONE_LINER,
   '```',
   '',
-  '**A PC that has Claude Deck.** Choose **Update and restart** in Claude Deck when it offers this version, or from your Claude-Deck folder run `git pull`, then `.\\Start-ClaudeDeckApp.ps1`.',
+  '**From source, on a PC that has Claude Deck.** Choose **Update and restart** in Claude Deck when it offers this version, or from your Claude-Deck folder run `git pull`, then `.\\Start-ClaudeDeckApp.ps1`.',
   '',
-  'Keep the Claude-Deck folder under a location your organization\'s Defender policy excludes from the rule that blocks programs Windows has not seen before. See the [README](https://github.com/BPT-CIPP/Claude-Deck#install).',
+  'For a copy built from source, keep the Claude-Deck folder under a location your organization\'s Defender policy excludes from the rule that blocks programs Windows has not seen before. See the [README](https://github.com/BPT-CIPP/Claude-Deck#install).',
 ].join('\n');
 
 // The release notes for a version: its CHANGELOG.md section, then the install instructions.

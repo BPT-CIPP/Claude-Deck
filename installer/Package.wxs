@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Claude Deck's installer, built with WiX 5.0.2 (see ClaudeDeck.Installer.wixproj).
+
+  Scope: one package for either context (Scope="perUserOrMachine", which sets ALLUSERS=2 and
+  MSIINSTALLPERUSER=1). Double-clicking it installs for the current user with no administrator
+  prompt, into %LOCALAPPDATA%\Programs\Claude Deck. Installing for every user is a command-line
+  choice, from an elevated prompt: msiexec /i <msi> ALLUSERS=1 (then Program Files\Claude Deck and
+  the all-users Start menu). Both folders come from ProgramFiles64Folder, which Windows Installer
+  points at the right place for the context (learn.microsoft.com/windows/win32/msi/installation-context).
+
+  Optional desktop shortcut: msiexec /i <msi> DESKTOPSHORTCUT=1 (Preferences > Shortcuts in the
+  program makes the same shortcut too).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+
+  <!-- The Publisher shown in Add or remove programs. -->
+  <?define Manufacturer = "Bastionpoint Technology" ?>
+  <!-- Never change this: it is how a newer installer finds and replaces an older install. -->
+  <?define UpgradeCode = "774AD119-1C55-4AD5-B024-AF39AEC5E025" ?>
+  <?define RepoUrl = "https://github.com/BPT-CIPP/Claude-Deck" ?>
+
+  <Package
+    Name="Claude Deck"
+    Manufacturer="$(Manufacturer)"
+    Version="$(DeckVersion)"
+    UpgradeCode="$(UpgradeCode)"
+    Scope="perUserOrMachine"
+    Language="1033">
+
+    <!--
+      A newer installer replaces an older one; installing an older one over a newer one is refused.
+      AllowSameVersionUpgrades lets an MSI of the same version (a rebuilt or re-signed one) replace
+      the installed copy; without it Windows Installer would see two products. That makes the
+      upgrade rule cover its own version, which ICE61 flags, so ICE61 is suppressed in the .wixproj.
+    -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Claude Deck is already installed. Remove it in Settings > Apps first if you want to go back to this older version." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ClaudeDeck.ico" SourceFile="$(DeckRepoRoot)\public\icons\claude-deck.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ClaudeDeck.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(RepoUrl)" />
+    <Property Id="ARPHELPLINK" Value="$(RepoUrl)/issues" />
+
+    <!--
+      Windows 10 version 2004 (build 19041) or later, 64-bit: what the program is built for.
+
+      Windows Installer does not report the real OS version to a package that does not declare
+      support for it in its manifest: on Windows 10 and 11 it answers as Windows 8.1 (VersionNT and
+      VersionNT64 = 603, WindowsBuild = 9600; seen on build 26200). Its documented table
+      (learn.microsoft.com/windows/win32/msi/operating-system-property-values) stops at 8.1. So the
+      build comes from the registry instead: CurrentBuildNumber, a REG_SZ, in the 64-bit view.
+      A raw search returns a REG_SZ as plain text (a leading # is doubled) and a DWORD as "#" plus
+      digits (learn.microsoft.com/windows/win32/msi/reglocator-table). A condition compares an
+      integer with a property value that converts to an integer numerically; if the value cannot be
+      converted the comparison is false (learn.microsoft.com/windows/win32/msi/conditional-statement-syntax).
+      The first test handles the REG_SZ form. The "#" test covers a DWORD form as a string comparison
+      ("#19041" up to but excluding "#3"; every 64-bit build below 19041 (Vista 6xxx, Windows 7 7601,
+      Windows 8.1 9600, Server 2003 x64 3790) sorts outside that range). VersionNT64 still says the
+      Windows is 64-bit. "Installed" keeps repair and uninstall from ever being blocked.
+    -->
+    <Property Id="CURRENTBUILDNUMBER">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch
+      Condition="Installed OR (VersionNT64 AND (CURRENTBUILDNUMBER &gt;= 19041 OR (CURRENTBUILDNUMBER &lt;&lt; &quot;#&quot; AND CURRENTBUILDNUMBER &gt;= &quot;#19041&quot; AND CURRENTBUILDNUMBER &lt; &quot;#3&quot;)))"
+      Message="Claude Deck needs 64-bit Windows 10 version 2004 or later, or Windows 11." />
+
+    <!--
+      The Evergreen WebView2 Runtime draws the terminal pane. Microsoft's documented check: the pv
+      value under the runtime's EdgeUpdate client key, per-machine (the 32-bit registry view on 64-bit
+      Windows) or per-user; a value that is missing, empty or 0.0.0.0 means it is not installed
+      (learn.microsoft.com/microsoft-edge/webview2/concepts/distribution). The runtime is not bundled.
+    -->
+    <Property Id="WEBVIEW2_MACHINE">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="WEBVIEW2_USER">
+      <RegistrySearch Root="HKCU" Key="Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+    </Property>
+    <Launch
+      Condition="Installed OR (WEBVIEW2_MACHINE AND WEBVIEW2_MACHINE &lt;&gt; &quot;0.0.0.0&quot;) OR (WEBVIEW2_USER AND WEBVIEW2_USER &lt;&gt; &quot;0.0.0.0&quot;)"
+      Message="Claude Deck needs the Microsoft Edge WebView2 Runtime, which is part of Windows 11 and of Microsoft Edge. Install it from https://developer.microsoft.com/microsoft-edge/webview2/consumer/ and then run this installer again." />
+
+    <!--
+      DESKTOPSHORTCUT is remembered across upgrades. The desktop shortcut's registry value (below)
+      is read into a separate property before anything is removed; when DESKTOPSHORTCUT is not given
+      on the command line and the value is there, DESKTOPSHORTCUT becomes 1. A value given on the
+      command line wins, including DESKTOPSHORTCUT=0 (an empty test, not a truth test, because "0"
+      is a value). The search returns a DWORD as "#1", so any non-empty answer means it was set.
+    -->
+    <Property Id="DESKTOPSHORTCUT_REMEMBERED">
+      <RegistrySearch Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="DesktopShortcut" Type="raw" />
+    </Property>
+    <SetProperty Id="DESKTOPSHORTCUT" Value="1" After="AppSearch" Sequence="both" Condition="DESKTOPSHORTCUT = &quot;&quot; AND DESKTOPSHORTCUT_REMEMBERED &lt;&gt; &quot;&quot;" />
+
+    <!--
+      Uninstalling removes the "Start with Windows" entry the program writes (Preferences > Start
+      with Windows: HKCU Run value "Claude Deck"), and an upgrade leaves it. WiX 5's
+      RemoveRegistryValue acts when its component is installed, not when it is removed
+      (docs.firegiant.com/wix/schema/wxs/removeregistryvalue/; the RemoveRegistry table acts "when
+      the corresponding component has been selected to be installed locally",
+      learn.microsoft.com/windows/win32/msi/removeregistry-table), and RemoveRegistryKey's
+      removeOnUninstall removes whole keys, which would take the other programs' Run values too. So
+      this is a run-once action on a real uninstall only: REMOVE="ALL" and not the removal of the old
+      product during an upgrade (UPGRADINGPRODUCTCODE). It runs as the user doing the uninstall; a
+      failure is ignored and never blocks the uninstall.
+    -->
+    <!-- The program is a property (not a working directory): ICE105 rejects SystemFolder in a per-user package. -->
+    <SetProperty Id="REGEXE" Value="[System64Folder]reg.exe" Before="RemoveStartWithWindowsEntry" Sequence="execute" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <CustomAction
+      Id="RemoveStartWithWindowsEntry"
+      Property="REGEXE"
+      ExeCommand="delete &quot;HKCU\Software\Microsoft\Windows\CurrentVersion\Run&quot; /v &quot;Claude Deck&quot; /f"
+      Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="RemoveStartWithWindowsEntry" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Claude Deck" />
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="Claude Deck" Level="1" AllowAbsent="no">
+      <!-- Everything a self-contained win-x64 build of src\ClaudeDeck.App produced (the program folder), without symbols. -->
+      <Files Include="$(DeckPublishDir)\**" Directory="INSTALLFOLDER">
+        <Exclude Files="$(DeckPublishDir)\**\*.pdb" />
+      </Files>
+
+      <!-- Its presence tells the program it is an installed copy (Update.Kind). -->
+      <Component Id="InstalledMarker" Directory="INSTALLFOLDER">
+        <File Id="InstalledMarkerFile" Source="installed-from-msi.txt" />
+      </Component>
+
+      <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder">
+        <Shortcut Id="StartMenuShortcutLink" Name="Claude Deck" Description="Run and watch Claude Code sessions" Target="[INSTALLFOLDER]ClaudeDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ClaudeDeck.ico" />
+        <!-- HKCU keeps ICE57 satisfied for a shortcut in a package that can install either way. -->
+        <RegistryValue Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Condition="DESKTOPSHORTCUT = 1">
+        <Shortcut Id="DesktopShortcutLink" Name="Claude Deck" Description="Run and watch Claude Code sessions" Target="[INSTALLFOLDER]ClaudeDeck.exe" WorkingDirectory="INSTALLFOLDER" Icon="ClaudeDeck.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Bastionpoint Technology\Claude Deck" Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </Feature>
+
+  </Package>
+</Wix>

@@ -132,14 +132,31 @@ test/ClaudeDeck.Tests/      xunit; Box.cs sandboxes CLAUDE_CONFIG_DIR and CLAUDE
 Start-ClaudeDeckApp.ps1     the one launcher: first-time setup (prerequisites, download when run alone),
                             builds into app\, starts, updates, installs and removes
 tools/smoke-app.ps1         runs the window unattended and saves pictures of it
+tools/Build-Installer.ps1   builds the program and the MSI for a release, with two stops to sign by hand
+installer/                  the WiX project (ClaudeDeck.Installer.wixproj, Package.wxs); not in ClaudeDeck.sln
 ```
 
 ## Why it's built this way
 
-- **Built where Defender allows it.** Managed PCs commonly run Defender's attack surface
-  reduction rule that blocks programs Windows has not seen before (event 1121, rule
+- **Two ways to get the program: the signed MSI, or a build from source.** The MSI
+  (`installer/`, WiX 5.0.2; `tools/Build-Installer.ps1`; steps in CONTRIBUTING.md) installs the
+  self-contained build per user under `%LOCALAPPDATA%\Programs\Claude Deck` (per machine with
+  `ALLUSERS=1`), with a Start menu shortcut and an entry in Settings > Apps. It also installs
+  `installed-from-msi.txt` beside the program: `Update.Kind` reads it to tell an installed copy
+  from a clone. The owner signs the binaries and the MSI by hand outside the repo; nothing here
+  holds or calls a signing credential. How it behaves: a per-user and a per-machine install do not
+  see each other (one per PC); Settings > Apps lists a per-user install, an entry Windows Installer
+  writes itself; `DESKTOPSHORTCUT=1` is remembered across upgrades (a registry value under
+  `HKCU\Software\Bastionpoint Technology\Claude Deck`); the same version replaces an installed
+  one; uninstall removes the program, the Start menu shortcut and the Start with Windows Run value
+  (a custom action, since WiX 5 has no uninstall-only removal of a single value), and leaves the
+  data folder and a desktop shortcut made in Preferences > Shortcuts. Known limit: the shortcut
+  components' and Run value's HKCU keys belong to the user running the install, so under
+  `ALLUSERS=1` another user's copy is not covered.
+- **Built where Defender allows it (a source build).** Managed PCs commonly run Defender's attack
+  surface reduction rule that blocks programs Windows has not seen before (event 1121, rule
   `01443614-cd74-433a-b99e-2ecdc07bfc25`). A program built on the PC is always one of those. So
-  Claude Deck is built on each PC, from this folder, into `app\` beside the source, and the folder
+  a source build goes on the PC, from this folder, into `app\` beside the source, and the folder
   is kept under a location the organization's Defender policy excludes from that rule.
   `Start-ClaudeDeckApp.ps1` says so when Windows answers "Access is denied". Never work around the
   block.
@@ -155,8 +172,12 @@ tools/smoke-app.ps1         runs the window unattended and saves pictures of it
   own CLI.
 - **Outbound requests it makes by itself:** the plan usage call (`Usage`), npm's list of Claude
   Code release channels (`ClaudeProgram`, skipped when Claude Code's updates or non-essential
-  traffic are off), and the update check as the window opens (`Update`, a clean copy on `main`
-  only). `tools/smoke-app.ps1` makes none of them.
+  traffic are off), and the update check as the window opens (`Update`). A source copy fetches its
+  clone (a clean copy on `main` only). An installed copy asks GitHub for the latest release
+  (`Update.CheckRelease`: `GET https://api.github.com/repos/BPT-CIPP/Claude-Deck/releases/latest`,
+  no token), and when it is newer and carries its `ClaudeDeck-X.Y.Z-x64.msi` the bar offers **Open release page**, which opens the release in
+  the browser through `explorer.exe`; nothing is downloaded or installed by the program.
+  `tools/smoke-app.ps1` makes none of them.
 - **Data files keep the shapes the browser version wrote** (`prefs.json`, `terminals.json`,
   `history-folders.json`, `history-titles.json`, `models.json`, `backups\`, `rewinds\`, `trash\`),
   so a PC that ran the browser version keeps its preferences, folders, names and backups. Four

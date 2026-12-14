@@ -4,14 +4,15 @@
 # on this PC are listed, read only.
 #
 #   powershell -NoProfile -File tools\smoke-app.ps1 [-Picture <png>] [-Folder <folder to start in>]
-#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Drop <file>|over:<file>] [-Keys <steps>] [-After <seconds>] [-Claude <claude path>] [-Switch] [-Installed]
+#       [-Theme <theme id>] [-View sessions|history|settings|preferences|changes] [-Size <width,height>] [-Select outside|ended] [-Drop <file>|over:<file>] [-Keys <steps>] [-After <seconds>] [-Claude <claude path>] [-Switch] [-Installed] [-Program <ClaudeDeck.exe>]
 #
 # -Keys types into the pane through the browser's own key events once the session has started, steps
 # separated by | (type:abc, key:shift+enter, key:ctrl+v, clip:<text>, raw:<bytes with \e \r \n>, wait:<ms>);
 # -After is how many seconds to wait before the pictures (default 12). The clipboard's text is put back.
 #
 # By default it builds the Debug program and runs that. -Installed runs the program
-# Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build.
+# Start-ClaudeDeckApp.ps1 built into app\ as it is, to check an installed build. -Program runs any
+# ClaudeDeck.exe as it is (the installer's publish folder, or the files of its administrative extract).
 param(
   [string]$Picture = (Join-Path $env:TEMP 'claude-deck-smoke.png'),
   [string]$Folder = $env:USERPROFILE,
@@ -23,6 +24,7 @@ param(
   [string]$Claude = '',
   [string]$Keys = '',
   [string]$After = '',
+  [string]$Program = '',
   [switch]$Switch,
   [switch]$Installed
 )
@@ -30,7 +32,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\ClaudeDeck.App\ClaudeDeck.App.csproj'
 
-if ($Installed) {
+if ($Program) {
+  $exe = Get-Item -LiteralPath $Program -ErrorAction SilentlyContinue
+  if (-not $exe) { throw "$Program was not found." }
+} elseif ($Installed) {
   $exe = Get-Item (Join-Path $root 'app\ClaudeDeck.exe') -ErrorAction SilentlyContinue
   if (-not $exe) { throw 'app\ClaudeDeck.exe was not found. Run Start-ClaudeDeckApp.ps1 -Build first.' }
 } else {

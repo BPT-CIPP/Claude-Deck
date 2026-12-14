@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
@@ -9,6 +10,15 @@ namespace ClaudeDeck;
 /// the change shows (the caller does that; nothing is rebuilt or restarted here).
 /// </summary>
 public sealed record UpdateCheck(bool Updated, bool Available, string? From, string? To, bool NeedsRebuild);
+
+/// <summary>How this copy of Claude Deck got onto the PC: built from a git clone, installed from the MSI, or neither.</summary>
+public enum InstallKind { Source, Installed, Unknown }
+
+/// <summary>
+/// What an installed copy's check of GitHub's latest release found. From is this copy's version, To the
+/// release's (null when GitHub names none). Url is the release's page, which the window opens.
+/// </summary>
+public sealed record ReleaseCheck(bool Available, string? From, string? To, string? Url);
 
 /// <summary>A program updating can need, with where winget puts it.</summary>
 public sealed record UpdateTool(string Exe, string Label, string Winget, string Url, IReadOnlyList<string> Places);
@@ -29,10 +39,26 @@ public sealed record InstalledTool(string Label, string Path);
 /// these calls: no other helper can open a sign-in window from the background (it would open
 /// behind the window). A program the update needs and this PC doesn't have is reported with
 /// Prerequisite(error), which the window offers to install (InstallTool, with winget).
+///
+/// A copy installed from the MSI (Kind) has no git clone to fetch. It asks GitHub for the latest
+/// release instead (CheckRelease: one public GET, no token) and the window offers that release's
+/// page. Nothing is downloaded or installed by the program.
 /// </summary>
 public static partial class Update
 {
     private const string Branch = "main";
+
+    /// <summary>The file the MSI installs beside the program; its presence marks an installed copy.</summary>
+    public const string InstalledMarker = "installed-from-msi.txt";
+
+    /// <summary>GitHub's answer for the newest published release (not a draft or pre-release): public, no sign-in.</summary>
+    public const string LatestReleaseUrl = "https://api.github.com/repos/BPT-CIPP/Claude-Deck/releases/latest";
+
+    /// <summary>The releases page, for when GitHub's answer names no usable page of its own.</summary>
+    public const string ReleasesPage = "https://github.com/BPT-CIPP/Claude-Deck/releases/latest";
+
+
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private const string NoGit = "Git isn't installed, and Claude Deck needs it to update itself. Install it, then check again.";
 
     /// <summary>
@@ -186,6 +212,102 @@ public static partial class Update
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
             if (Path.Exists(Path.Combine(dir.FullName, ".git"))) return dir.FullName;
         return null;
+    }
+
+    /// <summary>
+    /// How a copy got here: the MSI's marker file beside the program means Installed (even if some
+    /// folder above the install has a .git of its own), otherwise a git clone above the program is
+    /// Source. baseDirectory: the folder of the program. root: FindRoot()'s answer.
+    /// </summary>
+    public static InstallKind KindOf(string baseDirectory, string? root) =>
+        File.Exists(Path.Combine(baseDirectory, InstalledMarker)) ? InstallKind.Installed
+        : root is not null ? InstallKind.Source
+        : InstallKind.Unknown;
+
+    /// <summary>How the running Claude Deck got onto this PC.</summary>
+    public static InstallKind Kind() => KindOf(AppContext.BaseDirectory, FindRoot());
+
+    /// <summary>
+    /// GitHub's newest release as JSON, or null when the repository has none yet (404). Throws with
+    /// the reason when GitHub can't be read. One GET, no token.
+    /// </summary>
+    public static JsonNode? FetchLatestRelease()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, LatestReleaseUrl);
+        request.Headers.TryAddWithoutValidation("Accept", "application/vnd.github+json");
+        // GitHub's API refuses a request with no User-Agent.
+        request.Headers.TryAddWithoutValidation("User-Agent", "Claude-Deck");
+        string body;
+        try
+        {
+            using var response = Http.Send(request);
+            if ((int)response.StatusCode == 404) return null;
+            if ((int)response.StatusCode != 200) throw ReleaseStatusFailure((int)response.StatusCode);
+            using var reader = new StreamReader(response.Content.ReadAsStream());
+            body = reader.ReadToEnd();
+        }
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("GitHub did not answer in time");
+        }
+        try { return JsonNode.Parse(body); }
+        catch (JsonException) { throw new InvalidOperationException("GitHub sent something unexpected"); }
+    }
+
+    /// <summary>
+    /// What a non-200 answer from GitHub's release endpoint means. 403 and 429 are GitHub limiting
+    /// requests from this network (the unauthenticated API allows few per hour); the rest is
+    /// reported by status.
+    /// </summary>
+    public static Exception ReleaseStatusFailure(int status) =>
+        status is 403 or 429
+            ? new UserError("GitHub is limiting update checks from this network. Try again later.")
+            : new InvalidOperationException($"GitHub answered {status}");
+
+    private static readonly Regex ReleaseTag = new(@"^v?([0-9]+\.[0-9]+\.[0-9]+)\z", RegexOptions.CultureInvariant);
+
+    /// <summary>The installer a release has to carry for an installed copy to be offered it.</summary>
+    public static string MsiName(string version) => $"ClaudeDeck-{version}-x64.msi";
+
+    /// <summary>The release's own page when it is a Claude Deck release page on GitHub, otherwise the releases page.</summary>
+    public static string ReleasePage(string? page) =>
+        Uri.TryCreate(page, UriKind.Absolute, out var uri)
+        && uri.Scheme == Uri.UriSchemeHttps
+        && uri.Host == "github.com"
+        && uri.IsDefaultPort
+        && uri.UserInfo.Length == 0
+        && uri.AbsolutePath.StartsWith("/BPT-CIPP/Claude-Deck/releases/", StringComparison.Ordinal)
+            ? uri.AbsoluteUri
+            : ReleasesPage;
+
+    /// <summary>
+    /// For an installed copy: whether GitHub's latest release is newer than current (this copy's
+    /// version) and carries its installer, a file named exactly ClaudeDeck-{version}-x64.msi.
+    /// fetcher: FetchLatestRelease's stand-in, for tests. Only a tag like v2.7.0 counts, and the
+    /// release's own page is passed on only when it is a Claude Deck release page on github.com.
+    /// </summary>
+    public static ReleaseCheck CheckRelease(string? current, Func<JsonNode?>? fetcher = null)
+    {
+        JsonObject? latest;
+        try
+        {
+            var answer = (fetcher ?? FetchLatestRelease)();
+            if (answer is not null && answer is not JsonObject) throw new InvalidOperationException("GitHub sent something unexpected");
+            latest = answer as JsonObject;
+        }
+        catch (Exception ex) when (ex is not UserError)
+        {
+            throw new UserError($"Couldn't ask GitHub for the latest release ({History.Clip(ex.Message, 300)}). Check the internet connection, then try again.");
+        }
+        var tag = latest?["tag_name"] is JsonValue t && t.TryGetValue<string>(out var text) ? text : null;
+        var match = ReleaseTag.Match(tag ?? "");
+        if (!match.Success) return new ReleaseCheck(false, current, null, null);
+        var version = match.Groups[1].Value;
+        var url = ReleasePage(latest?["html_url"] is JsonValue u && u.TryGetValue<string>(out var page) ? page : null);
+        var wanted = MsiName(version);
+        var hasMsi = latest?["assets"] is JsonArray assets
+            && assets.Any(a => a is JsonObject o && o["name"] is JsonValue n && n.TryGetValue<string>(out var name) && name == wanted);
+        return new ReleaseCheck(hasMsi && ClaudeCode.CompareVersions(version, current) > 0, current, version, url);
     }
 
     private static int checking;
